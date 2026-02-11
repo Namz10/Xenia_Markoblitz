@@ -2,23 +2,25 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 
 export interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
-    variant?: "default" | "secondary" | "destructive" | "outline" | "tech"
+    variant?: "default" | "secondary" | "success" | "destructive" | "outline"
 }
 
 function Badge({ className, variant = "default", ...props }: BadgeProps) {
     return (
         <div
             className={cn(
-                "inline-flex items-center rounded-sm border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
+                "inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-mono uppercase tracking-widest transition-colors",
                 {
-                    "border-transparent bg-primary text-primary-foreground hover:bg-primary/80":
+                    "border-white/10 bg-white/5 text-neutral-300":
                         variant === "default",
-                    "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80":
+                    "border-white/5 bg-white/[0.02] text-neutral-500":
                         variant === "secondary",
-                    "border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/80":
+                    "border-emerald-500/20 bg-emerald-500/10 text-emerald-400":
+                        variant === "success",
+                    "border-red-500/20 bg-red-500/10 text-red-400":
                         variant === "destructive",
-                    "text-foreground": variant === "outline",
-                    "border-primary/50 text-primary bg-primary/10 font-mono tracking-widest uppercase": variant === "tech",
+                    "border-white/10 bg-transparent text-neutral-400":
+                        variant === "outline",
                 },
                 className
             )}

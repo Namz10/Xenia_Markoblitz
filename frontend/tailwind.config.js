@@ -8,45 +8,43 @@ export default {
   theme: {
     extend: {
       colors: {
-        background: "#000000", // Pure Black
-        foreground: "#FFFFFF", // Pure White
+        background: "#050505",
+        foreground: "#FFFFFF",
         primary: {
-          DEFAULT: "#FFFFFF", // White Primary
-          foreground: "#000000",
+          DEFAULT: "#FFFFFF",
+          foreground: "#050505",
         },
         secondary: {
-          DEFAULT: "#525252", // Neutral 600
+          DEFAULT: "#525252",
           foreground: "#FFFFFF",
         },
         accent: {
-          DEFAULT: "#E0F2FE", // Faint Ice Blue (Sky 100)
-          foreground: "#000000",
+          DEFAULT: "#E0F2FE",
+          foreground: "#050505",
         },
         muted: {
-          DEFAULT: "#0F0F0F", // Obsidian
-          foreground: "#737373", // Neutral 500
+          DEFAULT: "#0F0F0F",
+          foreground: "#737373",
         },
         card: {
-          DEFAULT: "#050505",
+          DEFAULT: "#080808",
           foreground: "#FFFFFF",
         },
-        border: "rgba(255, 255, 255, 0.1)", // 10% Opacity
+        border: "rgba(255, 255, 255, 0.1)",
       },
       fontFamily: {
-        sans: ["Inter", "Geist", "sans-serif"],
-        mono: ["JetBrains Mono", "Geist Mono", "monospace"],
+        sans: ["Inter", "system-ui", "-apple-system", "sans-serif"],
+        mono: ["JetBrains Mono", "Fira Code", "monospace"],
       },
       borderRadius: {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
       },
-      animation: {
-        "pulse-slow": "pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite",
-      },
       letterSpacing: {
-        widest: '0.25em', // Boost tracking-widest
-      }
+        tighter: "-0.05em",
+        widest: "0.25em",
+      },
     },
   },
   plugins: [],

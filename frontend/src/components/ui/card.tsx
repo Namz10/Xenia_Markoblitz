@@ -3,11 +3,16 @@ import { cn } from "@/lib/utils"
 
 const Card = React.forwardRef<
     HTMLDivElement,
-    React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => (
+    React.HTMLAttributes<HTMLDivElement> & { reticle?: boolean; bracket?: boolean }
+>(({ className, reticle = false, bracket = false, ...props }, ref) => (
     <div
         ref={ref}
-        className={cn("rounded-xl glass text-foreground", className)}
+        className={cn(
+            "rounded-sm glass text-foreground",
+            reticle && "reticle",
+            bracket && "bracket-border",
+            className
+        )}
         {...props}
     />
 ))
@@ -31,7 +36,7 @@ const CardTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
     <h3
         ref={ref}
-        className={cn("text-sm font-medium leading-none tracking-wide text-glow", className)}
+        className={cn("text-sm font-medium leading-none tracking-wide text-white", className)}
         {...props}
     />
 ))

@@ -17,6 +17,7 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    cursor: crosshair;
   }
 
   body {
@@ -25,6 +26,18 @@
     color: #ffffff;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    cursor: crosshair;
+  }
+
+  /* Precision ring cursor for interactive elements */
+  a,
+  button,
+  [role="button"],
+  input,
+  textarea,
+  select,
+  label {
+    cursor: crosshair;
   }
 
   ::selection {
@@ -47,6 +60,11 @@
 
   .no-scrollbar::-webkit-scrollbar {
     display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
   }
 }
 
@@ -248,6 +266,19 @@
 
     to {
       transform: rotate(360deg);
+    }
+  }
+
+  /* ── Typewriter cursor blink ────────────────────────────── */
+  @keyframes cursorBlink {
+
+    0%,
+    100% {
+      opacity: 1;
+    }
+
+    50% {
+      opacity: 0;
     }
   }
 }

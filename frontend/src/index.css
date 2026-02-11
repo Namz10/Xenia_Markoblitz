@@ -281,4 +281,21 @@
       opacity: 0;
     }
   }
+
+  /* ── Slow pulse for telemetry dots ─────────────────────── */
+  .animate-pulse-slow {
+    animation: pulseSlow 2.5s ease-in-out infinite;
+  }
+
+  @keyframes pulseSlow {
+
+    0%,
+    100% {
+      opacity: 1;
+    }
+
+    50% {
+      opacity: 0.3;
+    }
+  }
 }

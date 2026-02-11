@@ -17,9 +17,9 @@ const CHANNELS = [
 ]
 
 const DATA_SOURCES = [
-    { icon: Linkedin, label: "LINKEDIN", status: "CONNECTED" },
-    { icon: Twitter, label: "TWITTER/X", status: "CONNECTED" },
-    { icon: Database, label: "KNOWLEDGE", status: "47 RECORDS" },
+    { icon: Linkedin, label: "LINKEDIN", status: "ACTIVE", signal: 3 },
+    { icon: Twitter, label: "TWITTER/X", status: "ACTIVE", signal: 2 },
+    { icon: Database, label: "KNOWLEDGE BASE", status: "47 RECORDS", signal: 3 },
 ]
 
 const METRICS = [
@@ -51,6 +51,22 @@ const GENERATED_MESSAGES: Record<string, { subject: string; body: string }> = {
         body: `Hi Sarah, Alex here from VoidReach. Impressed by your ML work at TechCorp. We've built AI outreach tools that might complement your team's workflow — would love 5 min of your time this week. Free Thursday?`,
     },
 }
+
+// ── Signal Strength bars ────────────────────────────────
+const SignalBars = ({ level }: { level: number }) => (
+    <div className="flex items-end gap-[2px] h-3">
+        {[1, 2, 3].map((bar) => (
+            <div
+                key={bar}
+                className="w-[3px] rounded-sm"
+                style={{
+                    height: `${bar * 4}px`,
+                    background: bar <= level ? 'rgba(52,211,153,0.7)' : 'rgba(255,255,255,0.08)',
+                }}
+            />
+        ))}
+    </div>
+)
 
 // ── Typewriter ──────────────────────────────────────────
 function useTypewriter(text: string, speed = 40, active = true) {
@@ -90,11 +106,11 @@ const ScrambleText = ({ text, className }: { text: string; className?: string })
     return <span className={className}>{displayed}</span>
 }
 
-// ── Result Typewriter ───────────────────────────────────
+// ── Result Typewriter (editorial) ───────────────────────
 const ResultTypewriter = ({ text, speed = 14 }: { text: string; speed?: number }) => {
     const displayed = useTypewriter(text, speed, true)
     return (
-        <div className="text-[15px] md:text-lg text-neutral-200 leading-loose font-sans whitespace-pre-line">
+        <div className="text-lg md:text-xl text-neutral-200 leading-relaxed font-sans whitespace-pre-line">
             {displayed}
             <span
                 className="inline-block w-[2px] h-[1.1em] bg-white/50 ml-0.5 align-text-bottom"
@@ -105,7 +121,7 @@ const ResultTypewriter = ({ text, speed = 14 }: { text: string; speed?: number }
 }
 
 // ═══════════════════════════════════════════════════════════
-//  MAIN COMPONENT
+//  MAIN
 // ═══════════════════════════════════════════════════════════
 
 type Stage = "idle" | "generating" | "results"
@@ -117,7 +133,6 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
     const [copied, setCopied] = useState(false)
     const containerRef = useRef<HTMLDivElement>(null)
 
-    // Cursor flashlight
     const mouseX = useMotionValue(0.5)
     const mouseY = useMotionValue(0.5)
     const handleMouseMove = useCallback((e: React.MouseEvent) => {
@@ -161,7 +176,7 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
         <div
             ref={containerRef}
             onMouseMove={handleMouseMove}
-            className="w-full min-h-screen relative overflow-hidden cursor-crosshair"
+            className="w-full min-h-screen relative overflow-hidden cursor-crosshair pb-96"
         >
             {/* ── Flashlight ── */}
             <motion.div className="fixed inset-0 pointer-events-none z-[1]" style={{ background: gradientBg }} />
@@ -180,9 +195,7 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
                 <Globe className="w-full h-full" />
             </div>
 
-            {/* ══════════════════════════════════════════════════
-                 WATERMARK
-                 ══════════════════════════════════════════════════ */}
+            {/* ── Watermark ── */}
             <motion.div
                 className="absolute inset-0 flex items-center justify-center pointer-events-none select-none overflow-hidden z-[2]"
                 animate={{
@@ -204,11 +217,11 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
                  HERO ROBOT — top half, breathing, recedes on results
                  ══════════════════════════════════════════════════ */}
             <motion.div
-                className="relative z-[3] flex items-center justify-center pt-8"
+                className="relative z-[3] flex items-center justify-center pt-16"
                 style={{ height: '55vh' }}
                 animate={{
                     scale: stage === "results" ? 0.8 : 1,
-                    opacity: stage === "results" ? 0.1 : 1,
+                    opacity: stage === "results" ? 0.08 : 1,
                     filter: stage === "results" ? "blur(12px)" : "blur(0px)",
                     y: stage === "results" ? -50 : 0,
                 }}
@@ -235,26 +248,57 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
             </motion.div>
 
             {/* ══════════════════════════════════════════════════
-                 LEFT HUD — data sources
+                 LEFT — LIVE TELEMETRY (Circuit line + signal bars)
                  ══════════════════════════════════════════════════ */}
             <motion.div
-                className="fixed left-8 bottom-[30%] z-[12] space-y-3"
+                className="fixed left-8 bottom-[28%] z-[12]"
                 initial={{ opacity: 0, x: -10 }}
                 animate={{
-                    opacity: stage === "results" ? 0.15 : 0.7,
+                    opacity: stage === "results" ? 0.15 : 0.8,
                     x: 0,
                 }}
                 transition={{ duration: 0.8, delay: 0.5 }}
             >
-                <span className="text-[9px] font-mono tracking-[0.2em] text-neutral-500">DATA SOURCES</span>
-                <div className="w-5 h-px bg-gradient-to-r from-white/10 to-transparent" />
-                {DATA_SOURCES.map((source) => (
-                    <div key={source.label} className="flex items-center gap-2">
-                        <source.icon className="h-[10px] w-[10px] text-neutral-600" />
-                        <span className="text-[9px] font-mono tracking-[0.15em] text-neutral-500">{source.label}</span>
-                        <div className="w-[4px] h-[4px] rounded-full bg-emerald-500/60" />
+                {/* Section label */}
+                <div className="mb-4">
+                    <span className="text-[10px] font-mono tracking-[0.25em] text-neutral-400 uppercase">LIVE SOURCES</span>
+                    <div className="w-8 h-px bg-gradient-to-r from-white/15 to-transparent mt-1" />
+                </div>
+
+                {/* Items with circuit line */}
+                <div className="relative pl-5 space-y-6">
+                    {/* Circuit line */}
+                    <div className="absolute left-[5px] top-1 bottom-1 w-[1px] bg-white/[0.08]" />
+
+                    {DATA_SOURCES.map((source, i) => (
+                        <div key={source.label} className="relative">
+                            {/* Node dot on circuit line */}
+                            <div
+                                className="absolute left-[-17px] top-1 w-[5px] h-[5px] rounded-full bg-emerald-500 animate-pulse-slow"
+                                style={{ animationDelay: `${i * 0.7}s` }}
+                            />
+                            {/* Horizontal tap from circuit */}
+                            <div className="absolute left-[-12px] top-[5px] w-[12px] h-[1px] bg-white/[0.08]" />
+
+                            <div className="flex items-center gap-3">
+                                <source.icon className="h-3.5 w-3.5 text-neutral-400" />
+                                <div className="space-y-0.5">
+                                    <span className="text-[11px] font-mono tracking-[0.1em] text-neutral-300 block">{source.label}</span>
+                                    <span className="text-[8px] font-mono tracking-[0.15em] text-emerald-500/60">{source.status}</span>
+                                </div>
+                                <SignalBars level={source.signal} />
+                            </div>
+                        </div>
+                    ))}
+                </div>
+
+                {/* Tone section */}
+                <div className="mt-6 pt-4 border-t border-white/[0.04]">
+                    <div className="flex items-center gap-2">
+                        <Gauge className="h-3 w-3 text-neutral-500" />
+                        <span className="text-[10px] font-mono tracking-[0.15em] text-neutral-400">PROFESSIONAL TONE</span>
                     </div>
-                ))}
+                </div>
             </motion.div>
 
             {/* ══════════════════════════════════════════════════
@@ -267,39 +311,44 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
                         initial={{ opacity: 0, x: 15 }}
                         animate={{ opacity: 1, x: 0 }}
                         exit={{ opacity: 0, x: 15 }}
-                        transition={{ duration: 0.8, delay: 0.6 }}
-                        className="fixed right-8 top-1/2 -translate-y-1/2 z-[15] w-40 space-y-3"
+                        transition={{ duration: 0.8, delay: 0.4 }}
+                        className="fixed right-8 top-1/2 -translate-y-1/2 z-[15] w-44"
                     >
-                        <span className="text-[9px] font-mono tracking-[0.2em] text-neutral-500">TELEMETRY</span>
-                        <div className="w-5 h-px bg-gradient-to-r from-white/10 to-transparent" />
-                        {METRICS.map((metric, i) => (
-                            <motion.div
-                                key={metric.label}
-                                initial={{ opacity: 0, y: 6 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                transition={{ delay: 0.8 + i * 0.1 }}
-                                className="space-y-1"
-                            >
-                                <div className="flex justify-between items-baseline">
-                                    <span className="text-[9px] font-mono tracking-[0.15em] text-neutral-500 uppercase">{metric.label}</span>
-                                    <span className="text-[11px] font-mono text-white">{metric.value}%</span>
-                                </div>
-                                <div className="h-[2px] bg-white/[0.06] relative overflow-hidden rounded-full">
-                                    <motion.div
-                                        initial={{ width: 0 }}
-                                        animate={{ width: `${metric.value}%` }}
-                                        transition={{ duration: 1.4, delay: 1.0 + i * 0.15, ease: [0.4, 0, 0.2, 1] }}
-                                        className="h-full bg-white/30 absolute left-0 top-0 rounded-full"
-                                    />
-                                </div>
-                            </motion.div>
-                        ))}
+                        <div className="mb-4">
+                            <span className="text-[10px] font-mono tracking-[0.25em] text-neutral-400 uppercase">QUALITY METRICS</span>
+                            <div className="w-8 h-px bg-gradient-to-r from-white/15 to-transparent mt-1" />
+                        </div>
+
+                        <div className="space-y-5">
+                            {METRICS.map((metric, i) => (
+                                <motion.div
+                                    key={metric.label}
+                                    initial={{ opacity: 0, y: 8 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    transition={{ delay: 0.6 + i * 0.12 }}
+                                    className="space-y-1.5"
+                                >
+                                    <div className="flex justify-between items-baseline">
+                                        <span className="text-[10px] font-mono tracking-[0.15em] text-neutral-400 uppercase">{metric.label}</span>
+                                        <span className="text-sm font-mono text-white font-medium">{metric.value}%</span>
+                                    </div>
+                                    <div className="h-[2px] bg-white/[0.06] relative overflow-hidden rounded-full">
+                                        <motion.div
+                                            initial={{ width: 0 }}
+                                            animate={{ width: `${metric.value}%` }}
+                                            transition={{ duration: 1.4, delay: 0.8 + i * 0.15, ease: [0.4, 0, 0.2, 1] }}
+                                            className="h-full bg-gradient-to-r from-white/20 to-white/40 absolute left-0 top-0 rounded-full"
+                                        />
+                                    </div>
+                                </motion.div>
+                            ))}
+                        </div>
                     </motion.div>
                 )}
             </AnimatePresence>
 
             {/* ══════════════════════════════════════════════════
-                 CENTER STAGE RESULT CARD — rises from input position
+                 CENTER STAGE RESULT CARD
                  ══════════════════════════════════════════════════ */}
             <AnimatePresence>
                 {stage === "results" && (
@@ -312,17 +361,16 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
                         className="fixed inset-0 z-[20] flex items-center justify-center px-6 pointer-events-none"
                     >
                         <div className="w-full max-w-2xl pointer-events-auto">
-                            {/* Glass Card — silvery pearl glow */}
                             <div
                                 className="rounded-2xl overflow-hidden border border-white/[0.12]"
                                 style={{
-                                    background: 'rgba(8,8,8,0.75)',
+                                    background: 'rgba(8,8,8,0.8)',
                                     backdropFilter: 'blur(48px)',
                                     WebkitBackdropFilter: 'blur(48px)',
-                                    boxShadow: '0 0 60px rgba(200,200,220,0.06), 0 0 120px rgba(180,180,200,0.03), inset 0 1px 0 rgba(255,255,255,0.06)',
+                                    boxShadow: '0 0 80px rgba(200,200,220,0.06), 0 0 160px rgba(180,180,200,0.03), inset 0 1px 0 rgba(255,255,255,0.06)',
                                 }}
                             >
-                                {/* Segmented Control Rail */}
+                                {/* Segmented Control */}
                                 <div className="px-5 pt-5 pb-0">
                                     <div className="inline-flex items-center rounded-full bg-black/50 border border-white/[0.08] p-[3px]">
                                         {CHANNELS.map((channel) => {
@@ -352,7 +400,7 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
                                     </div>
                                 </div>
 
-                                {/* Subject line */}
+                                {/* Subject */}
                                 <div className="px-6 pt-5 pb-3 border-b border-white/[0.04]">
                                     <div className="flex items-baseline gap-3">
                                         <span className="text-[9px] font-mono tracking-[0.2em] text-neutral-600 uppercase shrink-0">SUBJECT</span>
@@ -360,8 +408,8 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
                                     </div>
                                 </div>
 
-                                {/* Body — typewriter */}
-                                <div className="px-6 py-6 min-h-[240px]">
+                                {/* Body — editorial large type */}
+                                <div className="px-6 py-6 min-h-[260px]">
                                     <ResultTypewriter key={activeChannel} text={currentMessage.body} speed={14} />
                                 </div>
 
@@ -369,7 +417,7 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
                                 <div className="flex border-t border-white/[0.06]">
                                     <button
                                         onClick={handleCopy}
-                                        className="flex-1 flex items-center justify-center gap-2 py-4 text-white hover:bg-white/[0.03] border-r border-white/[0.06] rounded-bl-2xl"
+                                        className="flex-1 flex items-center justify-center gap-2 py-4 text-white hover:bg-white/[0.04] border-r border-white/[0.06] rounded-bl-2xl"
                                         style={{ transition: 'none' }}
                                     >
                                         {copied ? (
@@ -385,7 +433,7 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
                                         )}
                                     </button>
                                     <button
-                                        className="flex-1 flex items-center justify-center gap-2 py-4 text-neutral-500 hover:text-white hover:bg-white/[0.03] rounded-br-2xl"
+                                        className="flex-1 flex items-center justify-center gap-2 py-4 text-neutral-500 hover:text-white hover:bg-white/[0.04] rounded-br-2xl"
                                         style={{ transition: 'none' }}
                                     >
                                         <RefreshCw className="h-3.5 w-3.5" />
@@ -394,12 +442,11 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
                                 </div>
                             </div>
 
-                            {/* Under-card */}
                             <div className="flex justify-between items-center mt-4 px-2">
-                                <button onClick={handleBack} className="text-[9px] font-mono tracking-[0.15em] text-neutral-600 hover:text-white" style={{ transition: 'none' }}>
+                                <button onClick={handleBack} className="text-[10px] font-mono tracking-[0.15em] text-neutral-500 hover:text-white" style={{ transition: 'none' }}>
                                     ← NEW TARGET
                                 </button>
-                                <span className="text-[8px] font-mono tracking-[0.15em] text-neutral-700">{currentMessage.body.length} CHARS · LLAMA 3.1</span>
+                                <span className="text-[9px] font-mono tracking-[0.15em] text-neutral-700">{currentMessage.body.length} CHARS · LLAMA 3.1</span>
                             </div>
                         </div>
                     </motion.div>
@@ -407,10 +454,10 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
             </AnimatePresence>
 
             {/* ══════════════════════════════════════════════════
-                 COMMAND BAR — bottom half, prominent, silvery pearl glow
+                 COMMAND BAR — bottom half, silvery pearl glow
                  ══════════════════════════════════════════════════ */}
             <motion.div
-                className="fixed bottom-[12vh] left-1/2 -translate-x-1/2 z-[40] w-full max-w-[640px] px-4"
+                className="fixed bottom-[10vh] left-1/2 -translate-x-1/2 z-[40] w-full max-w-[640px] px-4"
                 animate={{
                     opacity: stage === "results" ? 0 : 1,
                     y: stage === "results" ? 40 : 0,
@@ -419,7 +466,6 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
                 transition={{ duration: 0.8, ease: [0.4, 0, 0.2, 1] }}
                 style={{ pointerEvents: stage === "results" ? "none" : "auto" }}
             >
-                {/* Pearl glow container */}
                 <motion.div
                     initial={{ opacity: 0, y: 20, scale: 0.95 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -432,12 +478,9 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
                         boxShadow: '0 0 80px rgba(200,200,220,0.07), 0 0 160px rgba(180,180,200,0.035), 0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.08)',
                     }}
                 >
-                    {/* Label above input */}
                     <div className="px-5 pt-4 pb-1">
-                        <span className="text-[9px] font-mono tracking-[0.25em] text-neutral-500 uppercase">Target Acquisition</span>
+                        <span className="text-[10px] font-mono tracking-[0.25em] text-neutral-400 uppercase">Target Acquisition</span>
                     </div>
-
-                    {/* Input row */}
                     <div className="flex items-center gap-3 px-5 pb-4">
                         <input
                             type="text"
@@ -446,9 +489,8 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
                             onKeyDown={(e) => e.key === "Enter" && handleGenerate()}
                             placeholder={placeholderText}
                             disabled={stage !== "idle"}
-                            className="flex-1 bg-transparent text-[14px] font-mono text-white placeholder:text-neutral-700 focus:outline-none disabled:opacity-40"
+                            className="flex-1 bg-transparent text-[14px] font-mono text-white placeholder:text-neutral-600 focus:outline-none disabled:opacity-40"
                         />
-
                         <motion.button
                             onClick={handleGenerate}
                             disabled={stage !== "idle" || !url}
@@ -468,9 +510,8 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
                     </div>
                 </motion.div>
 
-                {/* Micro hint below */}
-                <div className="flex justify-center mt-2">
-                    <span className="text-[8px] font-mono tracking-[0.15em] text-neutral-700">
+                <div className="flex justify-center mt-2.5">
+                    <span className="text-[9px] font-mono tracking-[0.15em] text-neutral-600">
                         PRESS ENTER TO EXECUTE · AI-POWERED OUTREACH
                     </span>
                 </div>

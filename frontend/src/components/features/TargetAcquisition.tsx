@@ -2,12 +2,12 @@ import { useState, useEffect, useRef, useCallback } from "react"
 import { motion, AnimatePresence, useMotionValue, useTransform } from "framer-motion"
 import {
     ArrowRight, Linkedin, Twitter, Database, Gauge,
-    Mail, MessageCircle, Phone, Instagram, Send, Copy, Check, Zap
+    Mail, MessageCircle, Phone, Instagram, Send, Copy, Check, RefreshCw
 } from "lucide-react"
 import { Globe } from "@/components/ui/globe"
 import { SplineScene } from "@/components/ui/spline-scene"
 
-// ── Channel / data config ───────────────────────────────
+// ── Channel config ─────────────────────────────────────
 const CHANNELS = [
     { id: "email", label: "EMAIL", icon: Mail },
     { id: "linkedin", label: "LINKEDIN", icon: Linkedin },
@@ -26,18 +26,33 @@ const METRICS = [
     { label: "PERSONALIZATION", value: 87 },
     { label: "TONE MATCH", value: 92 },
     { label: "CTA CLARITY", value: 78 },
-    { label: "REPLY PROB.", value: 65 },
+    { label: "REPLY PROBABILITY", value: 65 },
 ]
 
-const GENERATED_MESSAGES: Record<string, string> = {
-    email: `Hi Sarah,\n\nI came across your profile and was impressed by your work at TechCorp. Your experience in ML infrastructure caught my attention.\n\nI'd love to connect and share how our platform automates outreach personalization at scale. Would you be open to a brief chat this week?\n\nBest,\nAlex`,
-    linkedin: `Hey Sarah — I noticed your recent post about scaling ML pipelines. Really sharp perspective.\n\nWe're building something in a similar space (AI-driven outreach personalization) and I think there's a natural synergy. Would love to exchange ideas if you're open to it.`,
-    whatsapp: `Hi Sarah! Saw your work at TechCorp — impressive ML infrastructure projects. Quick question: have you explored AI-powered outreach personalization? Would love to share what we're building. 2 min call?`,
-    instagram: `Hey Sarah 👋 Love your content on ML engineering. We're working on something that might interest you — AI outreach at scale. DM me if you'd like to hear more!`,
-    sms: `Hi Sarah, Alex here. Impressed by your ML work at TechCorp. Building AI outreach tools — would love 5 min of your time. Free this week?`,
+const GENERATED_MESSAGES: Record<string, { subject: string; body: string }> = {
+    email: {
+        subject: "Quick thought on your ML infrastructure work",
+        body: `Hi Sarah,\n\nI came across your profile and was genuinely impressed by the ML infrastructure work you've been leading at TechCorp. The way your team handled the migration to a distributed training pipeline is exactly the kind of engineering excellence we admire.\n\nI'm reaching out because we've built an AI-powered outreach platform that I think could complement your team's workflow — particularly around automating personalized communications at scale.\n\nWould you be open to a brief 15-minute call this week? I'd love to share what we're working on and hear your perspective.\n\nBest regards,\nAlex Chen\nFounder, VoidReach`,
+    },
+    linkedin: {
+        subject: "Connection request",
+        body: `Hey Sarah — I noticed your recent post about scaling ML pipelines at TechCorp. Really sharp perspective on the distributed training challenges.\n\nWe're building something in a similar space (AI-driven outreach personalization) and I think there's a natural synergy worth exploring. Would love to exchange ideas if you're open to it.\n\nNo pitch, just a genuine conversation between builders.`,
+    },
+    whatsapp: {
+        subject: "Quick intro",
+        body: `Hi Sarah! Saw your work at TechCorp — the ML infrastructure projects are impressive. Quick question: have you explored AI-powered outreach personalization for your GTM teams? Would love to share what we're building. Happy to jump on a 2-min call whenever works.`,
+    },
+    instagram: {
+        subject: "DM intro",
+        body: `Hey Sarah 👋 Love your content on ML engineering and the behind-the-scenes at TechCorp. We're working on something at the intersection of AI and outreach that I think you'd find interesting. Would love to chat if you're curious!`,
+    },
+    sms: {
+        subject: "Text outreach",
+        body: `Hi Sarah, Alex here from VoidReach. Impressed by your ML work at TechCorp. We've built AI outreach tools that might complement your team's workflow — would love 5 min of your time this week. Free Thursday?`,
+    },
 }
 
-// ── Typewriter hook (character-by-character reveal) ──────
+// ── Typewriter ──────────────────────────────────────────
 function useTypewriter(text: string, speed = 40, active = true) {
     const [displayed, setDisplayed] = useState("")
     useEffect(() => {
@@ -53,7 +68,7 @@ function useTypewriter(text: string, speed = 40, active = true) {
     return displayed
 }
 
-// ── Scramble/Decode Text ────────────────────────────────
+// ── Scramble Text ───────────────────────────────────────
 const ScrambleText = ({ text, className }: { text: string; className?: string }) => {
     const [displayed, setDisplayed] = useState("")
     const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789█▓▒░"
@@ -75,14 +90,14 @@ const ScrambleText = ({ text, className }: { text: string; className?: string })
     return <span className={className}>{displayed}</span>
 }
 
-// ── Result Typewriter (large, staggered) ────────────────
-const ResultTypewriter = ({ text, speed = 18 }: { text: string; speed?: number }) => {
+// ── Result Typewriter ───────────────────────────────────
+const ResultTypewriter = ({ text, speed = 14 }: { text: string; speed?: number }) => {
     const displayed = useTypewriter(text, speed, true)
     return (
-        <div className="text-lg md:text-xl text-neutral-300 leading-relaxed font-mono whitespace-pre-line">
+        <div className="text-[15px] md:text-lg text-neutral-200 leading-loose font-sans whitespace-pre-line">
             {displayed}
             <span
-                className="inline-block w-[2px] h-[1.2em] bg-white/60 ml-0.5 align-text-bottom"
+                className="inline-block w-[2px] h-[1.1em] bg-white/50 ml-0.5 align-text-bottom"
                 style={{ animation: 'cursorBlink 1s steps(2) infinite' }}
             />
         </div>
@@ -115,10 +130,10 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
     const gradientBg = useTransform(
         [mouseX, mouseY],
         ([x, y]: number[]) =>
-            `radial-gradient(700px circle at ${(x as number) * 100}% ${(y as number) * 100}%, rgba(255,255,255,0.035), transparent 55%)`
+            `radial-gradient(600px circle at ${(x as number) * 100}% ${(y as number) * 100}%, rgba(255,255,255,0.03), transparent 55%)`
     )
 
-    const placeholderText = useTypewriter("ENTER TARGET URL OR PASTE PROFILE DATA...", 35, stage === "idle")
+    const placeholderText = useTypewriter("Enter a LinkedIn URL, email, or company name...", 30, stage === "idle")
 
     const handleGenerate = () => {
         if (!url || stage !== "idle") return
@@ -130,7 +145,7 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
     }
 
     const handleCopy = () => {
-        navigator.clipboard.writeText(GENERATED_MESSAGES[activeChannel])
+        navigator.clipboard.writeText(GENERATED_MESSAGES[activeChannel].body)
         setCopied(true)
         setTimeout(() => setCopied(false), 2000)
     }
@@ -140,82 +155,74 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
         setUrl("")
     }
 
+    const currentMessage = GENERATED_MESSAGES[activeChannel]
+
     return (
         <div
             ref={containerRef}
             onMouseMove={handleMouseMove}
             className="w-full min-h-screen relative overflow-hidden cursor-crosshair"
         >
-            {/* ── Flashlight cursor ── */}
+            {/* ── Flashlight ── */}
             <motion.div className="fixed inset-0 pointer-events-none z-[1]" style={{ background: gradientBg }} />
-            <div className="fixed inset-0 bg-grid pointer-events-none opacity-20 z-0" />
-
-            {/* ── Viewport Crosshairs ── */}
-            <div className="fixed top-5 left-[220px] text-[10px] font-mono text-neutral-800 z-[5] select-none">+</div>
-            <div className="fixed top-5 right-5 text-[10px] font-mono text-neutral-800 z-[5] select-none">+</div>
-            <div className="fixed bottom-20 left-[220px] text-[10px] font-mono text-neutral-800 z-[5] select-none">+</div>
-            <div className="fixed bottom-20 right-5 text-[10px] font-mono text-neutral-800 z-[5] select-none">+</div>
+            <div className="fixed inset-0 bg-grid pointer-events-none opacity-15 z-0" />
 
             {/* ── SVG feed lines ── */}
-            <svg className="fixed inset-0 w-full h-full pointer-events-none z-[2]" style={{ opacity: 0.04 }}>
-                <line x1="0" y1="25%" x2="38%" y2="48%" stroke="white" strokeWidth="0.5" strokeDasharray="6 6" />
-                <line x1="0" y1="40%" x2="38%" y2="52%" stroke="white" strokeWidth="0.5" strokeDasharray="6 6" />
-                <line x1="0" y1="55%" x2="38%" y2="56%" stroke="white" strokeWidth="0.5" strokeDasharray="6 6" />
-                <line x1="100%" y1="28%" x2="62%" y2="48%" stroke="white" strokeWidth="0.5" strokeDasharray="6 6" />
-                <line x1="100%" y1="43%" x2="62%" y2="52%" stroke="white" strokeWidth="0.5" strokeDasharray="6 6" />
-                <line x1="100%" y1="58%" x2="62%" y2="56%" stroke="white" strokeWidth="0.5" strokeDasharray="6 6" />
+            <svg className="fixed inset-0 w-full h-full pointer-events-none z-[2]" style={{ opacity: 0.03 }}>
+                <line x1="10%" y1="35%" x2="35%" y2="48%" stroke="white" strokeWidth="0.5" strokeDasharray="6 6" />
+                <line x1="10%" y1="50%" x2="35%" y2="52%" stroke="white" strokeWidth="0.5" strokeDasharray="6 6" />
+                <line x1="90%" y1="35%" x2="65%" y2="48%" stroke="white" strokeWidth="0.5" strokeDasharray="6 6" />
+                <line x1="90%" y1="50%" x2="65%" y2="52%" stroke="white" strokeWidth="0.5" strokeDasharray="6 6" />
             </svg>
 
             {/* ── Globe accent ── */}
-            <div className="fixed bottom-[-80px] right-[-80px] w-[280px] h-[280px] opacity-[0.06] pointer-events-none z-[2]">
+            <div className="fixed bottom-[-60px] right-[-60px] w-[220px] h-[220px] opacity-[0.04] pointer-events-none z-[2]">
                 <Globe className="w-full h-full" />
             </div>
 
             {/* ══════════════════════════════════════════════════
-                 WATERMARK — recedes in RESULTS state
+                 WATERMARK
                  ══════════════════════════════════════════════════ */}
             <motion.div
                 className="absolute inset-0 flex items-center justify-center pointer-events-none select-none overflow-hidden z-[2]"
                 animate={{
-                    opacity: stage === "results" ? 0.3 : 1,
-                    scale: stage === "results" ? 0.95 : 1,
-                    filter: stage === "results" ? "blur(8px)" : "blur(0px)",
+                    opacity: stage === "results" ? 0.15 : 1,
+                    scale: stage === "results" ? 0.9 : 1,
+                    filter: stage === "results" ? "blur(12px)" : "blur(0px)",
                 }}
-                transition={{ duration: 1.2, ease: [0.4, 0, 0.2, 1] }}
+                transition={{ duration: 1.4, ease: [0.4, 0, 0.2, 1] }}
             >
                 <span
                     className="font-black uppercase leading-none"
                     style={{ fontSize: '15vw', color: 'rgba(255,255,255,0.02)', letterSpacing: '-0.04em', whiteSpace: 'nowrap' }}
                 >
-                    {stage === "results" ? "OUTREACH" : "GENERATE"}
+                    {stage === "results" ? "ANALYSIS" : "GENERATE"}
                 </span>
             </motion.div>
 
             {/* ══════════════════════════════════════════════════
-                 HERO ROBOT — breathing animation, recedes on results
+                 HERO ROBOT — top half, breathing, recedes on results
                  ══════════════════════════════════════════════════ */}
             <motion.div
-                className="relative z-[3] flex items-center justify-center"
-                style={{ height: '62vh' }}
+                className="relative z-[3] flex items-center justify-center pt-8"
+                style={{ height: '55vh' }}
                 animate={{
-                    scale: stage === "results" ? 0.75 : 1,
-                    opacity: stage === "results" ? 0.15 : 1,
-                    filter: stage === "results" ? "blur(6px)" : "blur(0px)",
-                    y: stage === "results" ? -40 : 0,
+                    scale: stage === "results" ? 0.8 : 1,
+                    opacity: stage === "results" ? 0.1 : 1,
+                    filter: stage === "results" ? "blur(12px)" : "blur(0px)",
+                    y: stage === "results" ? -50 : 0,
                 }}
-                transition={{ duration: 1.2, ease: [0.4, 0, 0.2, 1] }}
+                transition={{ duration: 1.4, ease: [0.4, 0, 0.2, 1] }}
             >
-                {/* Staggered entrance */}
                 <motion.div
                     initial={{ opacity: 0, scale: 0.9, y: 30 }}
                     animate={{ opacity: 1, scale: 1, y: 0 }}
-                    transition={{ duration: 1, delay: 0.4, ease: [0.4, 0, 0.2, 1] }}
-                    className="w-full max-w-[650px] h-full"
-                    style={{ filter: 'grayscale(100%) contrast(120%) brightness(80%)' }}
+                    transition={{ duration: 1, delay: 0.3, ease: [0.4, 0, 0.2, 1] }}
+                    className="w-full max-w-[600px] h-full"
+                    style={{ filter: 'grayscale(100%) contrast(120%) brightness(75%)' }}
                 >
-                    {/* Robot breathing float */}
                     <motion.div
-                        animate={{ y: [0, -20, 0] }}
+                        animate={{ y: [0, -18, 0] }}
                         transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
                         className="w-full h-full"
                     >
@@ -228,179 +235,171 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
             </motion.div>
 
             {/* ══════════════════════════════════════════════════
-                 LEFT EDGE HUD — fades in RESULTS state
+                 LEFT HUD — data sources
                  ══════════════════════════════════════════════════ */}
             <motion.div
-                className="fixed left-8 top-1/2 -translate-y-1/2 z-[15] space-y-5"
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: stage === "results" ? 0.3 : 1, x: 0 }}
-                transition={{ duration: 0.8, delay: 0.6 }}
+                className="fixed left-8 bottom-[30%] z-[12] space-y-3"
+                initial={{ opacity: 0, x: -10 }}
+                animate={{
+                    opacity: stage === "results" ? 0.15 : 0.7,
+                    x: 0,
+                }}
+                transition={{ duration: 0.8, delay: 0.5 }}
             >
-                <div className="space-y-1">
-                    <span className="text-[9px] font-mono tracking-[0.2em] text-neutral-600">DATA SOURCES</span>
-                    <div className="w-6 h-px bg-gradient-to-r from-white/10 to-transparent" />
-                </div>
+                <span className="text-[9px] font-mono tracking-[0.2em] text-neutral-500">DATA SOURCES</span>
+                <div className="w-5 h-px bg-gradient-to-r from-white/10 to-transparent" />
                 {DATA_SOURCES.map((source) => (
-                    <div key={source.label} className="space-y-0.5">
-                        <div className="flex items-center gap-2">
-                            <source.icon className="h-[10px] w-[10px] text-neutral-700" />
-                            <span className="text-[9px] font-mono tracking-[0.2em] text-neutral-600">{source.label}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 pl-[18px]">
-                            <div className="w-1 h-1 rounded-full bg-emerald-500/60" />
-                            <span className="text-[8px] font-mono tracking-[0.15em] text-emerald-500/50">{source.status}</span>
-                        </div>
-                    </div>
-                ))}
-                <div className="space-y-1 pt-3">
-                    <span className="text-[9px] font-mono tracking-[0.2em] text-neutral-600">TONE</span>
-                    <div className="w-6 h-px bg-gradient-to-r from-white/10 to-transparent" />
-                    <div className="flex items-center gap-1.5">
-                        <Gauge className="h-[10px] w-[10px] text-neutral-700" />
-                        <span className="text-[9px] font-mono tracking-[0.15em] text-neutral-600">PROFESSIONAL</span>
-                    </div>
-                </div>
-                <div className="space-y-1 pt-3">
-                    <span className="text-[9px] font-mono tracking-[0.2em] text-neutral-600">LLM</span>
-                    <div className="w-6 h-px bg-gradient-to-r from-white/10 to-transparent" />
-                    <div className="text-[8px] font-mono text-neutral-700 space-y-0.5">
-                        <div>MODEL <span className="text-neutral-500">LLAMA 3.1</span></div>
-                        <div className="flex items-center gap-1.5">
-                            STATUS
-                            <div className="w-1 h-1 rounded-full bg-emerald-500/60" />
-                            <span className="text-emerald-500/50">{stage === "generating" ? 'GENERATING' : 'READY'}</span>
-                        </div>
-                        <div>MEMORY <span className="text-neutral-500">47</span></div>
-                    </div>
-                </div>
-            </motion.div>
-
-            {/* ══════════════════════════════════════════════════
-                 RIGHT EDGE HUD — dims in results, metrics still visible
-                 ══════════════════════════════════════════════════ */}
-            <motion.div
-                className="fixed right-8 top-1/2 -translate-y-1/2 z-[15] space-y-5 w-44"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: stage === "results" ? 0.3 : 1, x: 0 }}
-                transition={{ duration: 0.8, delay: 0.7 }}
-            >
-                <div className="space-y-1">
-                    <span className="text-[9px] font-mono tracking-[0.2em] text-neutral-600">QUALITY METRICS</span>
-                    <div className="w-6 h-px bg-gradient-to-r from-white/10 to-transparent" />
-                </div>
-                {METRICS.map((metric) => (
-                    <div key={metric.label} className="space-y-1">
-                        <div className="flex justify-between">
-                            <span className="text-[9px] font-mono tracking-[0.15em] text-neutral-700">{metric.label}</span>
-                            <span className="text-[9px] font-mono text-neutral-500">{stage === "results" ? `${metric.value}%` : '—'}</span>
-                        </div>
-                        <div className="h-px bg-white/[0.04] relative overflow-hidden">
-                            <motion.div
-                                initial={{ width: 0 }}
-                                animate={{ width: stage === "results" ? `${metric.value}%` : '0%' }}
-                                transition={{ duration: 1.2, delay: 0.5, ease: [0.4, 0, 0.2, 1] }}
-                                className="h-full bg-white/20 absolute left-0 top-0"
-                            />
-                        </div>
+                    <div key={source.label} className="flex items-center gap-2">
+                        <source.icon className="h-[10px] w-[10px] text-neutral-600" />
+                        <span className="text-[9px] font-mono tracking-[0.15em] text-neutral-500">{source.label}</span>
+                        <div className="w-[4px] h-[4px] rounded-full bg-emerald-500/60" />
                     </div>
                 ))}
             </motion.div>
 
             {/* ══════════════════════════════════════════════════
-                 CENTER STAGE — Results Glass Pane (only in RESULTS)
+                 RIGHT TELEMETRY — context-aware, appears on results
                  ══════════════════════════════════════════════════ */}
             <AnimatePresence>
                 {stage === "results" && (
                     <motion.div
-                        key="results-pane"
-                        initial={{ opacity: 0, y: 60, scale: 0.95 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 40, scale: 0.95 }}
-                        transition={{ duration: 0.8, ease: [0.4, 0, 0.2, 1] }}
-                        className="fixed inset-0 z-[20] flex items-center justify-center px-8 pointer-events-none"
-                        style={{ top: '-2vh' }}
+                        key="telemetry"
+                        initial={{ opacity: 0, x: 15 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: 15 }}
+                        transition={{ duration: 0.8, delay: 0.6 }}
+                        className="fixed right-8 top-1/2 -translate-y-1/2 z-[15] w-40 space-y-3"
                     >
-                        <div className="w-full max-w-2xl pointer-events-auto">
-                            {/* Glass pane */}
-                            <div
-                                className="rounded-sm border border-white/[0.08] overflow-hidden"
-                                style={{
-                                    background: 'rgba(0,0,0,0.45)',
-                                    backdropFilter: 'blur(40px)',
-                                    WebkitBackdropFilter: 'blur(40px)',
-                                }}
+                        <span className="text-[9px] font-mono tracking-[0.2em] text-neutral-500">TELEMETRY</span>
+                        <div className="w-5 h-px bg-gradient-to-r from-white/10 to-transparent" />
+                        {METRICS.map((metric, i) => (
+                            <motion.div
+                                key={metric.label}
+                                initial={{ opacity: 0, y: 6 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ delay: 0.8 + i * 0.1 }}
+                                className="space-y-1"
                             >
-                                {/* Channel tabs */}
-                                <div className="flex items-center border-b border-white/[0.06] px-6 pt-5 pb-0 gap-6">
-                                    {CHANNELS.map((channel) => {
-                                        const Icon = channel.icon
-                                        const isActive = activeChannel === channel.id
-                                        return (
-                                            <button
-                                                key={channel.id}
-                                                onClick={() => setActiveChannel(channel.id)}
-                                                className={`flex items-center gap-1.5 pb-3 relative ${isActive ? 'text-white' : 'text-neutral-700 hover:text-neutral-500'}`}
-                                                style={{ transition: 'none' }}
-                                            >
-                                                <Icon className="h-3 w-3" />
-                                                <span className="text-[9px] font-mono tracking-[0.15em]">{channel.label}</span>
-                                                {isActive && (
-                                                    <motion.div
-                                                        layoutId="result-tab"
-                                                        className="absolute bottom-0 left-0 right-0 h-[1px] bg-white/60"
-                                                        transition={{ type: "spring", stiffness: 500, damping: 35 }}
-                                                    />
-                                                )}
-                                            </button>
-                                        )
-                                    })}
+                                <div className="flex justify-between items-baseline">
+                                    <span className="text-[9px] font-mono tracking-[0.15em] text-neutral-500 uppercase">{metric.label}</span>
+                                    <span className="text-[11px] font-mono text-white">{metric.value}%</span>
                                 </div>
-
-                                {/* Message body — typewriter reveal */}
-                                <div className="p-6 md:p-8 min-h-[280px]">
-                                    <ResultTypewriter
-                                        key={activeChannel}
-                                        text={GENERATED_MESSAGES[activeChannel]}
-                                        speed={16}
+                                <div className="h-[2px] bg-white/[0.06] relative overflow-hidden rounded-full">
+                                    <motion.div
+                                        initial={{ width: 0 }}
+                                        animate={{ width: `${metric.value}%` }}
+                                        transition={{ duration: 1.4, delay: 1.0 + i * 0.15, ease: [0.4, 0, 0.2, 1] }}
+                                        className="h-full bg-white/30 absolute left-0 top-0 rounded-full"
                                     />
                                 </div>
+                            </motion.div>
+                        ))}
+                    </motion.div>
+                )}
+            </AnimatePresence>
 
-                                {/* Bottom actions */}
-                                <div className="flex items-center justify-between px-6 py-4 border-t border-white/[0.04]">
+            {/* ══════════════════════════════════════════════════
+                 CENTER STAGE RESULT CARD — rises from input position
+                 ══════════════════════════════════════════════════ */}
+            <AnimatePresence>
+                {stage === "results" && (
+                    <motion.div
+                        key="results-card"
+                        initial={{ opacity: 0, y: 120, scale: 0.92 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 80, scale: 0.95 }}
+                        transition={{ duration: 1.0, ease: [0.4, 0, 0.2, 1] }}
+                        className="fixed inset-0 z-[20] flex items-center justify-center px-6 pointer-events-none"
+                    >
+                        <div className="w-full max-w-2xl pointer-events-auto">
+                            {/* Glass Card — silvery pearl glow */}
+                            <div
+                                className="rounded-2xl overflow-hidden border border-white/[0.12]"
+                                style={{
+                                    background: 'rgba(8,8,8,0.75)',
+                                    backdropFilter: 'blur(48px)',
+                                    WebkitBackdropFilter: 'blur(48px)',
+                                    boxShadow: '0 0 60px rgba(200,200,220,0.06), 0 0 120px rgba(180,180,200,0.03), inset 0 1px 0 rgba(255,255,255,0.06)',
+                                }}
+                            >
+                                {/* Segmented Control Rail */}
+                                <div className="px-5 pt-5 pb-0">
+                                    <div className="inline-flex items-center rounded-full bg-black/50 border border-white/[0.08] p-[3px]">
+                                        {CHANNELS.map((channel) => {
+                                            const Icon = channel.icon
+                                            const isActive = activeChannel === channel.id
+                                            return (
+                                                <button
+                                                    key={channel.id}
+                                                    onClick={() => setActiveChannel(channel.id)}
+                                                    className="relative px-3 py-1.5 flex items-center gap-1.5"
+                                                    style={{ transition: 'none' }}
+                                                >
+                                                    {isActive && (
+                                                        <motion.div
+                                                            layoutId="channel-pill"
+                                                            className="absolute inset-0 bg-white rounded-full"
+                                                            transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                                                        />
+                                                    )}
+                                                    <Icon className={`h-3 w-3 relative z-10 ${isActive ? 'text-black' : 'text-neutral-600'}`} />
+                                                    <span className={`text-[9px] font-mono tracking-[0.1em] relative z-10 ${isActive ? 'text-black font-semibold' : 'text-neutral-600'}`}>
+                                                        {channel.label}
+                                                    </span>
+                                                </button>
+                                            )
+                                        })}
+                                    </div>
+                                </div>
+
+                                {/* Subject line */}
+                                <div className="px-6 pt-5 pb-3 border-b border-white/[0.04]">
+                                    <div className="flex items-baseline gap-3">
+                                        <span className="text-[9px] font-mono tracking-[0.2em] text-neutral-600 uppercase shrink-0">SUBJECT</span>
+                                        <span className="text-sm text-white font-medium">{currentMessage.subject}</span>
+                                    </div>
+                                </div>
+
+                                {/* Body — typewriter */}
+                                <div className="px-6 py-6 min-h-[240px]">
+                                    <ResultTypewriter key={activeChannel} text={currentMessage.body} speed={14} />
+                                </div>
+
+                                {/* 50/50 Action bar */}
+                                <div className="flex border-t border-white/[0.06]">
                                     <button
-                                        onClick={handleBack}
-                                        className="text-[9px] font-mono tracking-[0.2em] text-neutral-600 hover:text-white"
+                                        onClick={handleCopy}
+                                        className="flex-1 flex items-center justify-center gap-2 py-4 text-white hover:bg-white/[0.03] border-r border-white/[0.06] rounded-bl-2xl"
                                         style={{ transition: 'none' }}
                                     >
-                                        ← BACK TO INPUT
+                                        {copied ? (
+                                            <>
+                                                <Check className="h-3.5 w-3.5 text-emerald-400" />
+                                                <span className="text-[10px] font-mono tracking-[0.15em] text-emerald-400">COPIED</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Copy className="h-3.5 w-3.5" />
+                                                <span className="text-[10px] font-mono tracking-[0.15em]">COPY OUTREACH</span>
+                                            </>
+                                        )}
                                     </button>
-                                    <div className="flex items-center gap-4">
-                                        <span className="text-[8px] font-mono tracking-[0.15em] text-neutral-700">
-                                            {GENERATED_MESSAGES[activeChannel].length} CHARS
-                                        </span>
-                                        <button
-                                            onClick={handleCopy}
-                                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-white text-[#050505] text-[9px] font-mono font-semibold tracking-[0.15em] uppercase hover:scale-105"
-                                            style={{ transition: 'transform 0s' }}
-                                        >
-                                            {copied ? (
-                                                <><Check className="h-2.5 w-2.5" /> COPIED</>
-                                            ) : (
-                                                <><Copy className="h-2.5 w-2.5" /> COPY</>
-                                            )}
-                                        </button>
-                                    </div>
+                                    <button
+                                        className="flex-1 flex items-center justify-center gap-2 py-4 text-neutral-500 hover:text-white hover:bg-white/[0.03] rounded-br-2xl"
+                                        style={{ transition: 'none' }}
+                                    >
+                                        <RefreshCw className="h-3.5 w-3.5" />
+                                        <span className="text-[10px] font-mono tracking-[0.15em]">REGENERATE</span>
+                                    </button>
                                 </div>
                             </div>
 
-                            {/* Micro-info below pane */}
-                            <div className="flex justify-between mt-3 px-1">
-                                <span className="text-[8px] font-mono tracking-[0.2em] text-neutral-800">
-                                    GENERATED BY LLAMA 3.1 (OFFLINE)
-                                </span>
-                                <span className="text-[8px] font-mono tracking-[0.2em] text-neutral-800">
-                                    LATENCY: 2.4S
-                                </span>
+                            {/* Under-card */}
+                            <div className="flex justify-between items-center mt-4 px-2">
+                                <button onClick={handleBack} className="text-[9px] font-mono tracking-[0.15em] text-neutral-600 hover:text-white" style={{ transition: 'none' }}>
+                                    ← NEW TARGET
+                                </button>
+                                <span className="text-[8px] font-mono tracking-[0.15em] text-neutral-700">{currentMessage.body.length} CHARS · LLAMA 3.1</span>
                             </div>
                         </div>
                     </motion.div>
@@ -408,61 +407,72 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
             </AnimatePresence>
 
             {/* ══════════════════════════════════════════════════
-                 FLOATING COMMAND BAR — transforms during stages
+                 COMMAND BAR — bottom half, prominent, silvery pearl glow
                  ══════════════════════════════════════════════════ */}
             <motion.div
-                className="fixed bottom-0 left-0 right-0 z-50"
+                className="fixed bottom-[12vh] left-1/2 -translate-x-1/2 z-[40] w-full max-w-[640px] px-4"
                 animate={{
                     opacity: stage === "results" ? 0 : 1,
-                    y: stage === "results" ? 20 : 0,
+                    y: stage === "results" ? 40 : 0,
+                    scale: stage === "results" ? 0.95 : 1,
                 }}
-                transition={{ duration: 0.6 }}
+                transition={{ duration: 0.8, ease: [0.4, 0, 0.2, 1] }}
+                style={{ pointerEvents: stage === "results" ? "none" : "auto" }}
             >
-                <div className="border-t border-white/[0.06] bg-[#050505]/70 backdrop-blur-2xl">
-                    <div className="max-w-2xl mx-auto flex items-center gap-4 px-6 py-4">
-                        {/* Staggered entrance for CMD label */}
-                        <motion.span
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            transition={{ delay: 0.8 }}
-                            className="text-[9px] font-mono tracking-[0.3em] text-neutral-700 shrink-0"
-                        >
-                            CMD
-                        </motion.span>
-                        <div className="h-3 w-px bg-white/[0.08]" />
+                {/* Pearl glow container */}
+                <motion.div
+                    initial={{ opacity: 0, y: 20, scale: 0.95 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ duration: 0.8, delay: 0.6, ease: [0.4, 0, 0.2, 1] }}
+                    className="rounded-2xl overflow-hidden border border-white/[0.12]"
+                    style={{
+                        background: 'rgba(12,12,14,0.8)',
+                        backdropFilter: 'blur(40px)',
+                        WebkitBackdropFilter: 'blur(40px)',
+                        boxShadow: '0 0 80px rgba(200,200,220,0.07), 0 0 160px rgba(180,180,200,0.035), 0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.08)',
+                    }}
+                >
+                    {/* Label above input */}
+                    <div className="px-5 pt-4 pb-1">
+                        <span className="text-[9px] font-mono tracking-[0.25em] text-neutral-500 uppercase">Target Acquisition</span>
+                    </div>
 
-                        <motion.input
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            transition={{ delay: 1.0 }}
+                    {/* Input row */}
+                    <div className="flex items-center gap-3 px-5 pb-4">
+                        <input
                             type="text"
                             value={url}
                             onChange={(e) => setUrl(e.target.value)}
+                            onKeyDown={(e) => e.key === "Enter" && handleGenerate()}
                             placeholder={placeholderText}
                             disabled={stage !== "idle"}
-                            className="flex-1 bg-transparent text-sm font-mono text-white placeholder:text-neutral-800 focus:outline-none disabled:opacity-40"
+                            className="flex-1 bg-transparent text-[14px] font-mono text-white placeholder:text-neutral-700 focus:outline-none disabled:opacity-40"
                         />
 
                         <motion.button
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            transition={{ delay: 1.2 }}
                             onClick={handleGenerate}
                             disabled={stage !== "idle" || !url}
-                            whileHover={{ scale: 1.05, letterSpacing: '0.25em' }}
+                            whileHover={{ scale: 1.04 }}
                             whileTap={{ scale: 0.97 }}
-                            className="flex items-center gap-2 px-5 py-2 rounded-sm bg-white text-[#050505] text-[10px] font-mono font-semibold uppercase tracking-[0.15em] disabled:opacity-15 disabled:cursor-not-allowed"
+                            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-[#050505] text-[10px] font-mono font-semibold uppercase tracking-[0.15em] disabled:opacity-10 disabled:cursor-not-allowed shrink-0"
                         >
                             {stage === "generating" ? (
                                 <ScrambleText text="PROCESSING..." className="text-[10px]" />
                             ) : (
                                 <>
                                     EXECUTE
-                                    <ArrowRight className="h-3 w-3" />
+                                    <ArrowRight className="h-3.5 w-3.5" />
                                 </>
                             )}
                         </motion.button>
                     </div>
+                </motion.div>
+
+                {/* Micro hint below */}
+                <div className="flex justify-center mt-2">
+                    <span className="text-[8px] font-mono tracking-[0.15em] text-neutral-700">
+                        PRESS ENTER TO EXECUTE · AI-POWERED OUTREACH
+                    </span>
                 </div>
             </motion.div>
         </div>

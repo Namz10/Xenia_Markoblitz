@@ -1,0 +1,174 @@
+{
+  "basic_info": {
+    "name": "Linus Torvalds",
+    "role": "",
+    "company": "Linux Foundation",
+    "tenure": "",
+    "location": "Portland, OR",
+    "linkedin_url": "",
+    "twitter_handle": "",
+    "github_username": "torvalds"
+  },
+  "linguistic_fingerprint": {
+    "formality_score": 61.0,
+    "top_nouns": [
+      "subsurface",
+      "spelling",
+      "mistake",
+      "audio",
+      "effect",
+      "analog",
+      "circuit",
+      "guitar",
+      "pedal",
+      "design",
+      "cross",
+      "library",
+      "implementation",
+      "application",
+      "version",
+      "microemac",
+      "modificaton",
+      "file",
+      "converter",
+      "memory"
+    ],
+    "top_verbs": [
+      "use",
+      "colorize",
+      "learn",
+      "sync"
+    ],
+    "top_adjectives": [
+      "digital",
+      "odd",
+      "platform",
+      "linkable",
+      "random",
+      "private",
+      "real",
+      "stupid"
+    ],
+    "tone_markers": {
+      "casual_phrases": [],
+      "formal_phrases": [],
+      "technical_jargon": [],
+      "emoji_usage": 0.0,
+      "contraction_count": 2,
+      "exclamation_count": 0
+    },
+    "avg_sentence_length": 52.7,
+    "emoji_usage": 0.0,
+    "total_words_analysed": 108,
+    "technical_jargon": []
+  },
+  "interests_clusters": {
+    "professional": [
+      "C",
+      "C++",
+      "OpenSCAD"
+    ],
+    "personal": [],
+    "pain_points": []
+  },
+  "social_proof_intel": {
+    "proven_approaches_to_this_person": [
+      {
+        "platform": "github",
+        "type": "notable_project",
+        "project": "HunspellColorize",
+        "description": "Wrapper around 'less' to colorize spelling mistakes using Hunspell",
+        "stars": 290,
+        "insight": "Reference their project 'HunspellColorize' — shows genuine interest"
+      },
+      {
+        "platform": "github",
+        "type": "notable_project",
+        "project": "AudioNoise",
+        "description": "Random digital audio effects",
+        "stars": 4208,
+        "insight": "Reference their project 'AudioNoise' — shows genuine interest"
+      },
+      {
+        "platform": "github",
+        "type": "notable_project",
+        "project": "GuitarPedal",
+        "description": "Linus learns analog circuits",
+        "stars": 1739,
+        "insight": "Reference their project 'GuitarPedal' — shows genuine interest"
+      },
+      {
+        "platform": "github",
+        "type": "tech_alignment",
+        "tech_stack": [
+          "C",
+          "OpenSCAD",
+          "C++"
+        ],
+        "insight": "Core tech: C, OpenSCAD, C++ — align your pitch to this stack"
+      }
+    ],
+    "successful_company_outreach_patterns": [
+      {
+        "type": "past_interaction",
+        "persona_name": "Satya Nadella",
+        "role": "",
+        "insight": "Previously engaged with Satya Nadella () at Linux Foundation"
+      },
+      {
+        "type": "past_interaction",
+        "persona_name": "",
+        "role": "",
+        "insight": "Previously engaged with  () at Linux Foundation"
+      },
+      {
+        "type": "past_interaction",
+        "persona_name": "Ilya Solovyov",
+        "role": "",
+        "insight": "Previously engaged with Ilya Solovyov () at Linux Foundation"
+      },
+      {
+        "type": "past_interaction",
+        "persona_name": "Linus Torvalds",
+        "role": "",
+        "insight": "Previously engaged with Linus Torvalds () at Linux Foundation"
+      }
+    ],
+    "role_based_effective_angles": []
+  },
+  "engagement_style": {
+    "preferred_platforms": [
+      "github"
+    ],
+    "platform_details": {
+      "github": {
+        "activity_level": "elite",
+        "engagement_score": 90
+      }
+    },
+    "response_patterns": [
+      "Active OSS contributor — technical conversations welcome"
+    ],
+    "best_time_to_contact": "Weekday mornings (inferred from general B2B patterns)"
+  },
+  "knowledge_base": {
+    "proven_templates": [],
+    "similar_personas_count": 4
+  },
+  "metadata": {
+    "generated_at": "2026-02-11T17:51:23.539373",
+    "platforms_scraped": [
+      "github",
+      "company"
+    ],
+    "corpus_stats": {
+      "total_entries": 11,
+      "total_chars": 1051,
+      "dedup_removed": 0,
+      "platforms": [
+        "github"
+      ]
+    },
+    "persona_id": 1
+  }
+}

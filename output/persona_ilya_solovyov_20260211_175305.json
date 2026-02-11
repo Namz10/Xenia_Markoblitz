@@ -1,0 +1,158 @@
+{
+  "basic_info": {
+    "name": "Ilya Solovyov",
+    "role": "",
+    "company": "Microsoft",
+    "tenure": "",
+    "location": "Saint Petersburg, Russia",
+    "linkedin_url": "",
+    "twitter_handle": "satlonadella",
+    "github_username": "user"
+  },
+  "linguistic_fingerprint": {
+    "formality_score": 53.9,
+    "top_nouns": [
+      "web",
+      "browser",
+      "extension",
+      "steam",
+      "library",
+      "project",
+      "content",
+      "repository",
+      "source",
+      "code",
+      "malware",
+      "nix",
+      "operating",
+      "system",
+      "bitmap",
+      "font",
+      "use",
+      "port",
+      "collection",
+      "wrench"
+    ],
+    "top_verbs": [
+      "interface",
+      "write",
+      "base",
+      "decrypt",
+      "target",
+      "monospace",
+      "leak"
+    ],
+    "top_adjectives": [
+      "good",
+      "terminal",
+      "personal",
+      "simple"
+    ],
+    "tone_markers": {
+      "casual_phrases": [],
+      "formal_phrases": [],
+      "technical_jargon": [
+        "repository"
+      ],
+      "emoji_usage": 0.0,
+      "contraction_count": 0,
+      "exclamation_count": 0
+    },
+    "avg_sentence_length": 15.8,
+    "emoji_usage": 0.0,
+    "total_words_analysed": 103,
+    "technical_jargon": [
+      "repository"
+    ]
+  },
+  "interests_clusters": {
+    "professional": [
+      "C",
+      "C++",
+      "JavaScript",
+      "Perl",
+      "Shell",
+      "repository"
+    ],
+    "personal": [],
+    "pain_points": []
+  },
+  "social_proof_intel": {
+    "proven_approaches_to_this_person": [
+      {
+        "platform": "github",
+        "type": "tech_alignment",
+        "tech_stack": [
+          "C",
+          "Shell",
+          "JavaScript",
+          "C++",
+          "Perl"
+        ],
+        "insight": "Core tech: C, Shell, JavaScript, C++, Perl — align your pitch to this stack"
+      }
+    ],
+    "successful_company_outreach_patterns": [
+      {
+        "type": "past_interaction",
+        "persona_name": "Linus Torvalds",
+        "role": "",
+        "insight": "Previously engaged with Linus Torvalds () at Microsoft"
+      },
+      {
+        "type": "past_interaction",
+        "persona_name": "Satya Nadella",
+        "role": "",
+        "insight": "Previously engaged with Satya Nadella () at Microsoft"
+      },
+      {
+        "type": "past_interaction",
+        "persona_name": "",
+        "role": "",
+        "insight": "Previously engaged with  () at Microsoft"
+      },
+      {
+        "type": "past_interaction",
+        "persona_name": "Ilya Solovyov",
+        "role": "",
+        "insight": "Previously engaged with Ilya Solovyov () at Microsoft"
+      }
+    ],
+    "role_based_effective_angles": []
+  },
+  "engagement_style": {
+    "preferred_platforms": [
+      "github"
+    ],
+    "platform_details": {
+      "github": {
+        "activity_level": "moderate",
+        "engagement_score": 35
+      }
+    },
+    "response_patterns": [
+      "Insufficient data for pattern detection"
+    ],
+    "best_time_to_contact": "Weekday mornings (inferred from general B2B patterns)"
+  },
+  "knowledge_base": {
+    "proven_templates": [],
+    "similar_personas_count": 4
+  },
+  "metadata": {
+    "generated_at": "2026-02-11T17:53:05.095914",
+    "platforms_scraped": [
+      "github",
+      "company"
+    ],
+    "corpus_stats": {
+      "total_entries": 10,
+      "total_chars": 990,
+      "dedup_removed": 1,
+      "platforms": [
+        "github"
+      ]
+    },
+    "persona_id": 2
+  }
+}

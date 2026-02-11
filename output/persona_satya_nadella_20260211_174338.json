@@ -1,0 +1,161 @@
+{
+  "basic_info": {
+    "name": "Satya Nadella",
+    "role": "",
+    "company": "@Microsoft",
+    "tenure": "",
+    "location": "Redmond, Washington",
+    "linkedin_url": "",
+    "twitter_handle": "",
+    "github_username": "satyanadella"
+  },
+  "linguistic_fingerprint": {
+    "formality_score": 30.4,
+    "top_nouns": [
+      "people",
+      "today",
+      "world",
+      "year",
+      "day",
+      "game",
+      "customer",
+      "technology",
+      "system",
+      "model",
+      "partner",
+      "legend",
+      "test",
+      "power",
+      "cricket",
+      "partnership",
+      "age",
+      "industry",
+      "congratulation",
+      "platform"
+    ],
+    "top_verbs": [
+      "build",
+      "bring",
+      "look",
+      "help",
+      "make",
+      "announce",
+      "continue",
+      "play",
+      "empower",
+      "use"
+    ],
+    "top_adjectives": [
+      "new",
+      "great",
+      "final",
+      "real",
+      "accessible",
+      "committed",
+      "excited",
+      "big",
+      "good",
+      "incredible"
+    ],
+    "tone_markers": {
+      "casual_phrases": [],
+      "formal_phrases": [],
+      "technical_jargon": [
+        "model"
+      ],
+      "emoji_usage": 0.0129,
+      "contraction_count": 10,
+      "exclamation_count": 40
+    },
+    "avg_sentence_length": 17.0,
+    "emoji_usage": 0.0129,
+    "total_words_analysed": 1701,
+    "technical_jargon": [
+      "model"
+    ]
+  },
+  "interests_clusters": {
+    "professional": [
+      "model"
+    ],
+    "personal": [],
+    "pain_points": [
+      "i am heartbroken by the current situation in india. i’m grateful the u.s. govern",
+      "it’s an honor to receive a padma bhushan award and to be recognized with so many",
+      "yesterday, crowdstrike released an update that began impacting it systems global"
+    ]
+  },
+  "social_proof_intel": {
+    "proven_approaches_to_this_person": [],
+    "successful_company_outreach_patterns": [
+      {
+        "type": "past_interaction",
+        "persona_name": "Satya Nadella",
+        "role": "",
+        "insight": "Previously engaged with Satya Nadella () at Microsoft"
+      },
+      {
+        "type": "past_interaction",
+        "persona_name": "",
+        "role": "",
+        "insight": "Previously engaged with  () at Microsoft"
+      },
+      {
+        "type": "past_interaction",
+        "persona_name": "Ilya Solovyov",
+        "role": "",
+        "insight": "Previously engaged with Ilya Solovyov () at Microsoft"
+      },
+      {
+        "type": "past_interaction",
+        "persona_name": "Linus Torvalds",
+        "role": "",
+        "insight": "Previously engaged with Linus Torvalds () at Microsoft"
+      }
+    ],
+    "role_based_effective_angles": []
+  },
+  "engagement_style": {
+    "preferred_platforms": [
+      "twitter",
+      "github"
+    ],
+    "platform_details": {
+      "github": {
+        "activity_level": "moderate",
+        "engagement_score": 30
+      },
+      "twitter": {
+        "activity_level": "high",
+        "tweet_count": 100,
+        "reply_ratio": 0.2
+      }
+    },
+    "response_patterns": [
+      "Insufficient data for pattern detection"
+    ],
+    "best_time_to_contact": "Weekday mornings (inferred from general B2B patterns)"
+  },
+  "knowledge_base": {
+    "proven_templates": [],
+    "similar_personas_count": 4
+  },
+  "metadata": {
+    "generated_at": "2026-02-11T17:43:38.001879",
+    "platforms_scraped": [
+      "github",
+      "twitter",
+      "company"
+    ],
+    "corpus_stats": {
+      "total_entries": 35,
+      "total_chars": 19547,
+      "dedup_removed": 0,
+      "platforms": [
+        "github",
+        "twitter"
+      ]
+    },
+    "persona_id": 4
+  }
+}

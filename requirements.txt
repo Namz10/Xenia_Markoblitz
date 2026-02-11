@@ -1,0 +1,8 @@
+playwright>=1.40
+spacy>=3.7
+nltk>=3.8
+beautifulsoup4>=4.12
+requests>=2.31
+aiohttp>=3.9
+lxml>=4.9
+pytest>=7.4

@@ -1,0 +1,51 @@
+# Xenia Markoblitz - Outreach Intelligence Engine Runbook
+
+This guide explains how to run the persona intelligence and outreach generation system.
+
+## 1. Prerequisites
+- Python 3.8+ installed
+- Dependencies installed: `pip install -r requirements.txt`
+- **Mandatory Environment Variables**:
+  - `APIFY_API_TOKEN`: Get this from your Apify Console (Settings -> API).
+  - (Optional) `OPENAI_API_KEY`: Required if you want to generate outreach messages.
+
+## 2. Integrated Pipeline (Scrape + Outreach)
+The system operates in **Enrichment-Authoritative Mode (v5)**. It uses Apify to resolve identity with high confidence (95%), prioritize professional roles, and generate outreach even if primary LinkedIn scraping is cookie-restricted.
+
+### Standard Command (PowerShell)
+```powershell
+$env:APIFY_API_TOKEN="your_token_here"
+$env:OPENAI_API_KEY="your_key_here"
+python main.py --linkedin "https://www.linkedin.com/in/username" --company "Company Name" --outreach
+```
+
+### Full Example: Satya Nadella
+```powershell
+python main.py --linkedin "https://www.linkedin.com/in/satyanadella/" --twitter "satyanadella" --github "satyanadella" --company "Microsoft" --outreach
+```
+
+### Parameter Details:
+- `--linkedin`: (Recommended) URL to the LinkedIn profile.
+- `--twitter`: Handle (e.g., satyanadella) for bio-based role extraction.
+- `--github`: Username for technical signal extraction.
+- `--company`: Target's current company.
+- `--outreach`: Flag to include message generation.
+
+## 3. Configuration & Permissions
+- ensure you have "Added" or "Rented" the following actors in your Apify Store:
+  - `curious_coder/linkedin-profile-scraper`
+  - `danek/twitter-profile`
+- If LinkedIn is blocked (403), the system will automatically fall back to **Twitter Bio Extraction** for professional roles.
+
+## 4. Standalone Outreach Generator
+If you already have a persona JSON file in the `output/` folder:
+```powershell
+python generate_outreach.py --input output/persona_satya_xxx.json --pretty
+```
+
+---
+
+## 5. Troubleshooting
+- **Permission Errors (403)**: Ensure your Apify token has access to the LinkedIn/Twitter actors.
+- **Missing Role**: If role extraction fails, ensure the Twitter bio contains keywords like "at", "of", or "@" (e.g., "CEO @ Microsoft").
+- **PowerShell Quote Error**: Always wrap URLs and names in double quotes.

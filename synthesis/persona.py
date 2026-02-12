@@ -71,9 +71,16 @@ def synthesise_persona(
         },
         "metadata": {
             "generated_at": datetime.utcnow().isoformat(),
-            "platforms_scraped": [
+            "platforms_scraped": list(set([
                 r.get("platform") for r in scrape_results if r.get("success", True)
-            ],
+            ])),
+            "platform_sources": {
+                r.get("platform"): {
+                    "source": r.get("metadata", {}).get("source", "core"),
+                    "type": r.get("metadata", {}).get("source_type", "core")
+                }
+                for r in scrape_results if r.get("success", True)
+            },
             "corpus_stats": corpus_stats or {},
         },
     }
@@ -130,7 +137,7 @@ def store_persona(persona: Dict, scrape_results: List[Dict]) -> int:
 # ─── Internal helpers ────────────────────────────────────────────────────────
 
 def _extract_basic_info(scrape_results: List[Dict]) -> Dict:
-    """Pull basic identity info from scrapers, preferring LinkedIn."""
+    """Pull basic identity info from scrapers with priority logic."""
     info = {
         "name": "",
         "role": "",
@@ -142,40 +149,77 @@ def _extract_basic_info(scrape_results: List[Dict]) -> Dict:
         "github_username": "",
     }
 
+    # Priority mapping for choosing which platform/source to trust for each field
+    # 3 = High, 1 = Low
+    platform_priority = {"linkedin": 3, "github": 2, "twitter": 1, "company": 0}
+    source_type_priority = {"core": 2, "primary": 2, "enrichment": 1}
+
+    # Store candidate values and their aggregate scores
+    candidates = {k: [] for k in info.keys()}
+
     for result in scrape_results:
-        platform = result.get("platform", "")
+        if not result.get("success", True):
+            continue
+            
+        platform = result.get("platform")
         data = result.get("data", {})
         meta = result.get("metadata", {})
+        source_type = meta.get("source_type", "core")
+        
+        score = platform_priority.get(platform, 0) * 10 + source_type_priority.get(source_type, 0)
 
         if platform == "linkedin":
             profile = data.get("profile", {})
-            info["name"] = info["name"] or profile.get("name", "")
-            info["role"] = info["role"] or profile.get("headline", "")
-            info["location"] = info["location"] or profile.get("location", "")
-            info["linkedin_url"] = meta.get("url", "")
-
-            # Extract tenure from experience
+            candidates["name"].append((profile.get("name") or profile.get("fullName", ""), score))
+            candidates["role"].append((profile.get("headline", ""), score))
+            candidates["location"].append((profile.get("location", ""), score))
+            candidates["linkedin_url"].append((meta.get("url", ""), score))
+            
             experience = data.get("experience", [])
             if experience:
                 current = experience[0]
-                info["company"] = info["company"] or current.get("company", "")
-                info["tenure"] = current.get("dates", "")
+                candidates["company"].append((current.get("company", ""), score))
+                candidates["tenure"].append((current.get("dates", ""), score))
 
         elif platform == "github":
             profile = data.get("profile", {})
-            info["name"] = info["name"] or profile.get("name", "")
-            info["company"] = info["company"] or profile.get("company", "")
-            info["location"] = info["location"] or profile.get("location", "")
-            info["github_username"] = meta.get("username", "")
+            candidates["name"].append((profile.get("name", ""), score))
+            candidates["company"].append((profile.get("company", ""), score))
+            candidates["location"].append((profile.get("location", ""), score))
+            candidates["github_username"].append((meta.get("username", ""), score))
 
         elif platform == "twitter":
             profile = data.get("profile", {})
-            info["name"] = info["name"] or profile.get("name", "")
-            info["location"] = info["location"] or profile.get("location", "")
-            info["twitter_handle"] = meta.get("handle", "")
+            candidates["name"].append((profile.get("name", ""), score))
+            candidates["location"].append((profile.get("location", ""), score))
+            candidates["twitter_handle"].append((meta.get("handle", ""), score))
+            
+            # v5: Extract potential role from Twitter description
+            description = profile.get("description", "")
+            if description:
+                # Better heuristic: look for "Title at/of/@ Company"
+                import re
+                role_match = re.search(r"([^@|,|•|·]+)\s+(@|at|of)\s+([^@|,|•|·|!]+)", description, re.I)
+                if role_match:
+                    candidates["role"].append((role_match.group(1).strip(), score - 5))
+                    candidates["company"].append((role_match.group(3).strip(), score - 5))
+                else:
+                    # Fallback: Treat the first segment of description as title if it looks like one
+                    # e.g. "Builder, Founder, Engineer"
+                    segment = description.split("|")[0].split("·")[0].split(",")[0].strip()
+                    if len(segment) < 100:
+                        candidates["role"].append((segment, score - 10))
 
         elif platform == "company":
-            info["company"] = info["company"] or data.get("company_name", "")
+            candidates["company"].append((data.get("company_name", ""), score))
+
+    # Pick the highest scoring non-empty value for each field
+    for field in candidates:
+        valid_candidates = [c for c in candidates[field] if c[0]]
+        if valid_candidates:
+            # Sort by score descending
+            valid_candidates.sort(key=lambda x: x[1], reverse=True)
+            info[field] = valid_candidates[0][0]
 
     return info
 
@@ -190,6 +234,9 @@ def _build_interest_clusters(
     pain_points = set()
 
     for result in scrape_results:
+        if not result.get("success", True):
+            continue
+            
         platform = result.get("platform", "")
         data = result.get("data", {})
 
@@ -257,14 +304,13 @@ def _build_engagement_style(scrape_results: List[Dict]) -> Dict:
                 response_patterns.append("Active in Twitter conversations")
 
         elif platform == "linkedin":
-            engagement = data.get("engagement", {})
-            post_count = engagement.get("post_count", 0)
+            profile = data.get("profile", {})
+            # LinkedIn scraper might not have post count, fallback to moderate if successful
+            post_count = data.get("engagement", {}).get("post_count", 0)
             platform_activity["linkedin"] = {
-                "activity_level": "high" if post_count > 5 else "moderate" if post_count > 1 else "low",
+                "activity_level": "high" if post_count > 5 else "moderate" if post_count > 0 or result.get("success") else "low",
                 "post_count": post_count,
             }
-            if post_count > 3:
-                response_patterns.append("Regular LinkedIn poster — engage via comments")
 
         elif platform == "github":
             engagement = data.get("open_source_engagement", {})

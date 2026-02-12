@@ -23,13 +23,13 @@ from pathlib import Path
 from config import OUTPUT_DIR, SCRAPER_TIMEOUT
 import database as db
 from scrapers.github_scraper import GitHubScraper
-from scrapers.twitter_scraper import TwitterScraper
-from scrapers.linkedin_scraper import LinkedInScraper
 from scrapers.company_scraper import CompanyScraper
+from scrapers.apify_scraper import ApifyScraper
 from analysis.deduplication import build_corpus
 from analysis.nlp_pipeline import analyse_text
 from analysis.social_proof import mine_social_proof
 from synthesis.persona import synthesise_persona, store_persona
+from synthesis.outreach_engine import OutreachEngine
 
 # ── Logging Setup ────────────────────────────────────────────────────────────
 
@@ -56,6 +56,7 @@ async def run_pipeline(
     twitter_handle: str = "",
     github_username: str = "",
     company_name: str = "",
+    **kwargs,
 ) -> dict:
     """
     Main pipeline — runs all scrapers in parallel, then processes results
@@ -77,23 +78,22 @@ async def run_pipeline(
         scraper_map["github"] = github_username
         logger.info("  → GitHub: %s", github_username)
 
-    if twitter_handle:
-        scraper = TwitterScraper()
-        tasks.append(scraper.scrape(twitter_handle))
-        scraper_map["twitter"] = twitter_handle
-        logger.info("  → Twitter: %s", twitter_handle)
-
-    if linkedin_url:
-        scraper = LinkedInScraper()
-        tasks.append(scraper.scrape(linkedin_url))
-        scraper_map["linkedin"] = linkedin_url
-        logger.info("  → LinkedIn: %s", linkedin_url)
-
     if company_name:
         scraper = CompanyScraper()
         tasks.append(scraper.scrape(company_name))
         scraper_map["company"] = company_name
         logger.info("  → Company: %s", company_name)
+
+    # ── 2b. Apify Scrapers (Primary for LinkedIn/Twitter) ────────────────
+    apify = ApifyScraper()
+    if linkedin_url:
+        tasks.append(apify.scrape_linkedin(linkedin_url))
+        scraper_map["linkedin"] = linkedin_url
+        logger.info("  → LinkedIn (Apify): %s", linkedin_url)
+    if twitter_handle:
+        tasks.append(apify.scrape_twitter(twitter_handle))
+        scraper_map["twitter"] = twitter_handle
+        logger.info("  → Twitter (Apify): @%s", twitter_handle)
 
     if not tasks:
         logger.error("No targets provided. Use --help for usage.")
@@ -171,13 +171,25 @@ async def run_pipeline(
         },
     )
 
+    # ── 8. Generate Outreach (Optional) ──────────────────────────────────
+    outreach_result = None
+    if kwargs.get("generate_outreach"):
+        logger.info("Generating personalized outreach...")
+        engine = OutreachEngine()
+        outreach_result = engine.generate(persona)
+        persona["outreach"] = outreach_result
+        if outreach_result["success"]:
+            logger.info("  Outreach message generated successfully")
+        else:
+            logger.warning("  Outreach generation failed: %s", outreach_result.get("error"))
+
     # ── 7. Store in SQLite ───────────────────────────────────────────────
     logger.info("Storing persona in database...")
     persona_id = store_persona(persona, scrape_results)
     persona["metadata"]["persona_id"] = persona_id
     logger.info("  Stored with ID: %d", persona_id)
 
-    # ── 8. Save JSON output ──────────────────────────────────────────────
+    # ── 9. Save JSON output ──────────────────────────────────────────────
     name_slug = (persona.get("basic_info", {}).get("name", "unknown")
                  .lower().replace(" ", "_")[:30])
     timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
@@ -188,7 +200,10 @@ async def run_pipeline(
 
     logger.info("  Output saved: %s", output_file)
 
-    return persona
+    return {
+        "persona": persona,
+        "outreach": outreach_result
+    }
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -308,6 +323,7 @@ Examples:
     parser.add_argument("--github", default="", help="GitHub username")
     parser.add_argument("--company", default="", help="Company name")
     parser.add_argument("--json-only", action="store_true", help="Output raw JSON only (no pretty print)")
+    parser.add_argument("--outreach", action="store_true", help="Generate personalized outreach message")
     parser.add_argument("--timeout", type=int, default=SCRAPER_TIMEOUT, help="Scraper timeout in seconds")
     return parser.parse_args()
 
@@ -331,21 +347,39 @@ def main():
     print(f"{'═' * 72}\n")
 
     # Run the async pipeline
-    persona = asyncio.run(run_pipeline(
+    result = asyncio.run(run_pipeline(
         linkedin_url=args.linkedin,
         twitter_handle=args.twitter,
         github_username=args.github,
         company_name=args.company,
+        generate_outreach=args.outreach
     ))
 
-    if not persona:
+    if not result:
         print("\nPipeline produced no results. Check logs above for errors.")
         sys.exit(1)
 
     if args.json_only:
-        print(json.dumps(persona, indent=2, default=str))
+        print(json.dumps(result, indent=2, default=str))
     else:
-        print_persona(persona)
+        print_persona(result["persona"])
+        if args.outreach and result["outreach"]:
+            outreach = result["outreach"]
+            if outreach["success"]:
+                print(f"{'═' * 72}")
+                print(f"\033[1m\033[96m  PERSONALIZED OUTREACH MESSAGE\033[0m")
+                print(f"{'═' * 72}\n")
+                print(outreach["outreach_message"])
+                print(f"\n{'═' * 72}")
+                print(f"\033[1m  REASONING SUMMARY\033[0m")
+                print(f"{'─' * 40}")
+                for point in outreach["reasoning_summary"]:
+                    print(f"  • {point}")
+                print(f"{'═' * 72}\n")
+            else:
+                print(f"\n\033[91mOutreach generation failed: {outreach.get('error')}\033[0m")
+                if "missing_signals" in outreach:
+                    print(f"Missing signals: {', '.join(outreach['missing_signals'])}")
 
 
 if __name__ == "__main__":

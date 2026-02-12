@@ -47,6 +47,9 @@ TWITTER_BASE_URL = "https://x.com"
 # ─── Company Scraper ─────────────────────────────────────────────────────────
 SEARCH_ENGINE_URL = "https://html.duckduckgo.com/html/"
 
+# ─── Apify Enrichment ─────────────────────────────────────────────────────────
+APIFY_API_TOKEN = os.environ.get("APIFY_API_TOKEN", "")
+
 # ─── NLP Settings ─────────────────────────────────────────────────────────────
 SPACY_MODEL = "en_core_web_sm"
 TOP_NOUNS = 20

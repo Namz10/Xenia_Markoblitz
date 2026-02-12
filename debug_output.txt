@@ -1,0 +1,11 @@
+INFO:debug:Testing ApifyScraper with token: apify_api_...
+INFO:debug:Starting LinkedIn enrichment...
+INFO:scrapers.apify_scraper:Enriching LinkedIn profile via Apify: https://www.linkedin.com/in/satyanadella/
+ERROR:scrapers.apify_scraper:Apify LinkedIn enrichment failed: 403 Client Error: Forbidden for url: https://api.apify.com/v2/acts/curious_coder~linkedin-profile-scraper/runs?token=apify_api_DClXUaah0iR0ZyvEDzzgr10nJdPSUq4qqsGP
+INFO:debug:LinkedIn Result: Success=False, Error=403 Client Error: Forbidden for url: https://api.apify.com/v2/acts/curious_coder~linkedin-profile-scraper/runs?token=apify_api_DClXUaah0iR0ZyvEDzzgr10nJdPSUq4qqsGP
+INFO:debug:Starting Twitter enrichment...
+INFO:scrapers.apify_scraper:Enriching Twitter content via Apify: @satyanadella
+ERROR:scrapers.apify_scraper:Apify Twitter enrichment failed: 403 Client Error: Forbidden for url: https://api.apify.com/v2/acts/danek~twitter-profile/runs?token=apify_api_DClXUaah0iR0ZyvEDzzgr10nJdPSUq4qqsGP
+INFO:debug:Twitter Result: Success=False, Error=403 Client Error: Forbidden for url: https://api.apify.com/v2/acts/danek~twitter-profile/runs?token=apify_api_DClXUaah0iR0ZyvEDzzgr10nJdPSUq4qqsGP
+ERROR:debug:LinkedIn Error details: 403 Client Error: Forbidden for url: https://api.apify.com/v2/acts/curious_coder~linkedin-profile-scraper/runs?token=apify_api_DClXUaah0iR0ZyvEDzzgr10nJdPSUq4qqsGP
+ERROR:debug:Twitter Error details: 403 Client Error: Forbidden for url: https://api.apify.com/v2/acts/danek~twitter-profile/runs?token=apify_api_DClXUaah0iR0ZyvEDzzgr10nJdPSUq4qqsGP

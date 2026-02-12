@@ -13,7 +13,7 @@ pip install -r requirements.txt
 # 2. Install Playwright + Chromium browser
 Write-Host ""
 Write-Host "[2/4] Installing Playwright browsers..." -ForegroundColor Yellow
-playwright install chromium
+python -m playwright install chromium
 
 # 3. Download spaCy English model
 Write-Host ""

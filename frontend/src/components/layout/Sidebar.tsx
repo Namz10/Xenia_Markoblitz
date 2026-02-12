@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback } from "react"
 import { motion, useMotionValue, useTransform } from "framer-motion"
 import { Target, MessageCircle, Database, Settings } from "lucide-react"
+import { MOTION } from "@/lib/motion-config"
 
 const menuItems = [
     { id: "target", label: "GENERATE", icon: Target },
@@ -32,7 +33,7 @@ export const Sidebar = ({ activeTab, onTabChange }: { activeTab: string, onTabCh
         <motion.header
             initial={{ opacity: 0, y: -14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, ease: [0.4, 0, 0.2, 1] }}
+            transition={{ duration: MOTION.duration.macro, ease: MOTION.ease.premium }}
             className="fixed top-4 left-1/2 -translate-x-1/2 z-[60]"
         >
             {/* Glass Command Deck */}
@@ -75,7 +76,7 @@ export const Sidebar = ({ activeTab, onTabChange }: { activeTab: string, onTabCh
                                     <motion.div
                                         layoutId="nav-pill"
                                         className="absolute inset-0 bg-white rounded-xl shadow-lg"
-                                        transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                                        transition={MOTION.spring.nav}
                                     />
                                 )}
                                 <Icon className={`h-3.5 w-3.5 relative z-10 ${isActive ? 'text-black' : 'text-neutral-500'}`} />

@@ -6,6 +6,8 @@ import {
 } from "lucide-react"
 import { Globe } from "@/components/ui/globe"
 import { SplineScene } from "@/components/ui/spline-scene"
+import { MOTION } from "@/lib/motion-config"
+import { TypewriterText } from "@/components/ui/typewriter-text"
 
 // ── Config ─────────────────────────────────────────────
 const CHANNELS = [
@@ -106,19 +108,7 @@ const ScrambleText = ({ text, className }: { text: string; className?: string })
     return <span className={className}>{displayed}</span>
 }
 
-// ── Result Typewriter ───────────────────────────────────
-const ResultTypewriter = ({ text, speed = 14 }: { text: string; speed?: number }) => {
-    const displayed = useTypewriter(text, speed, true)
-    return (
-        <div className="text-lg md:text-xl text-neutral-200 leading-relaxed font-sans whitespace-pre-line">
-            {displayed}
-            <span
-                className="inline-block w-[2px] h-[1.1em] bg-white/50 ml-0.5 align-text-bottom"
-                style={{ animation: 'cursorBlink 1s steps(2) infinite' }}
-            />
-        </div>
-    )
-}
+// ── Result Typewriter Removed (replaced by TypewriterText component) ──
 
 // ═══════════════════════════════════════════════════════════
 //  MAIN
@@ -126,9 +116,19 @@ const ResultTypewriter = ({ text, speed = 14 }: { text: string; speed?: number }
 
 type Stage = "idle" | "generating" | "results"
 
-export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => void }) => {
-    const [url, setUrl] = useState("")
-    const [stage, setStage] = useState<Stage>("idle")
+export const TargetAcquisition = ({
+    onScanComplete,
+    url,
+    stage,
+    onUrlChange,
+    onStageChange
+}: {
+    onScanComplete: () => void
+    url: string
+    stage: "idle" | "generating" | "results"
+    onUrlChange: (url: string) => void
+    onStageChange: (stage: "idle" | "generating" | "results") => void
+}) => {
     const [activeChannel, setActiveChannel] = useState("email")
     const [copied, setCopied] = useState(false)
     const containerRef = useRef<HTMLDivElement>(null)
@@ -141,6 +141,16 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
             mouseX.set((e.clientX - rect.left) / rect.width)
             mouseY.set((e.clientY - rect.top) / rect.height)
         }
+
+        // Forward mouse events to Spline canvas for extended interaction area
+        const canvas = containerRef.current?.querySelector('canvas')
+        if (canvas && e.target !== canvas) {
+            canvas.dispatchEvent(new MouseEvent('mousemove', {
+                clientX: e.clientX,
+                clientY: e.clientY,
+                bubbles: true
+            }))
+        }
     }, [])
     const gradientBg = useTransform(
         [mouseX, mouseY],
@@ -152,9 +162,9 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
 
     const handleGenerate = () => {
         if (!url || stage !== "idle") return
-        setStage("generating")
+        onStageChange("generating")
         setTimeout(() => {
-            setStage("results")
+            onStageChange("results")
             onScanComplete()
         }, 3000)
     }
@@ -166,8 +176,8 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
     }
 
     const handleBack = () => {
-        setStage("idle")
-        setUrl("")
+        onStageChange("idle")
+        onUrlChange("")
     }
 
     const currentMessage = GENERATED_MESSAGES[activeChannel]
@@ -197,7 +207,7 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
                     scale: stage === "results" ? 0.9 : 1,
                     filter: stage === "results" ? "blur(14px)" : "blur(0px)",
                 }}
-                transition={{ duration: 1.4, ease: [0.4, 0, 0.2, 1] }}
+                transition={{ duration: MOTION.duration.macro, ease: MOTION.ease.premium }}
             >
                 <span
                     className="font-black uppercase leading-none"
@@ -209,7 +219,7 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
 
             {/* ═══ z-10: CONTENT LAYER (Robot + Results — 750px central column) ═══ */}
 
-            {/* Robot — constrained to central column */}
+            {/* Robot — constrained to original size but receiving proxied events */}
             <motion.div
                 className="relative z-10 flex items-center justify-center pt-16 mx-auto max-w-[750px]"
                 style={{ height: '52vh' }}
@@ -219,7 +229,7 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
                     filter: stage === "results" ? "blur(12px)" : "blur(0px)",
                     y: stage === "results" ? -50 : 0,
                 }}
-                transition={{ duration: 1.4, ease: [0.4, 0, 0.2, 1] }}
+                transition={{ duration: MOTION.duration.macro, ease: MOTION.ease.premium }}
             >
                 <motion.div
                     initial={{ opacity: 0, scale: 0.9, y: 30 }}
@@ -249,7 +259,7 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
                         initial={{ opacity: 0, y: 100, scale: 0.93 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 60, scale: 0.95 }}
-                        transition={{ duration: 1.0, ease: [0.4, 0, 0.2, 1] }}
+                        transition={{ duration: MOTION.duration.macro, ease: MOTION.ease.premium }}
                         className="fixed inset-0 z-[25] flex items-center justify-center pointer-events-none px-4"
                     >
                         <div className="w-full max-w-[700px] mx-auto pointer-events-auto">
@@ -303,7 +313,13 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
 
                                 {/* Body */}
                                 <div className="px-6 py-6 min-h-[260px]">
-                                    <ResultTypewriter key={activeChannel} text={currentMessage.body} speed={14} />
+                                    <div className="text-lg md:text-xl text-neutral-200 leading-relaxed font-sans whitespace-pre-line">
+                                        <TypewriterText key={activeChannel} text={currentMessage.body} speed={14} />
+                                        <span
+                                            className="inline-block w-[2px] h-[1.1em] bg-white/50 ml-0.5 align-text-bottom"
+                                            style={{ animation: 'cursorBlink 1s steps(2) infinite' }}
+                                        />
+                                    </div>
                                 </div>
 
                                 {/* 50/50 Actions */}
@@ -442,7 +458,7 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
                     y: stage === "results" ? 40 : 0,
                     scale: stage === "results" ? 0.95 : 1,
                 }}
-                transition={{ duration: 0.8, ease: [0.4, 0, 0.2, 1] }}
+                transition={{ duration: 0.8, ease: MOTION.ease.premium }}
                 style={{ pointerEvents: stage === "results" ? "none" : "auto" }}
             >
                 <motion.div
@@ -464,7 +480,7 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
                         <input
                             type="text"
                             value={url}
-                            onChange={(e) => setUrl(e.target.value)}
+                            onChange={(e) => onUrlChange(e.target.value)}
                             onKeyDown={(e) => e.key === "Enter" && handleGenerate()}
                             placeholder={placeholderText}
                             disabled={stage !== "idle"}
@@ -476,6 +492,7 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
                             whileHover={{ scale: 1.04 }}
                             whileTap={{ scale: 0.97 }}
                             className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-[#050505] text-[10px] font-mono font-semibold uppercase tracking-[0.15em] disabled:opacity-10 disabled:cursor-not-allowed shrink-0"
+                            style={{ backfaceVisibility: 'hidden', WebkitFontSmoothing: 'antialiased' }}
                         >
                             {stage === "generating" ? (
                                 <ScrambleText text="PROCESSING..." className="text-[10px]" />
@@ -493,6 +510,6 @@ export const TargetAcquisition = ({ onScanComplete }: { onScanComplete: () => vo
 
             {/* ═══ SAFE ZONE: 40vh bottom padding to ensure scroll clearance ═══ */}
             <div className="pb-[40vh]" />
-        </div>
+        </div >
     )
 }

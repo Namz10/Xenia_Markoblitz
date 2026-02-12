@@ -6,10 +6,12 @@ import { HyperComms } from '@/components/features/HyperComms'
 import { DeepMemory } from '@/components/features/DeepMemory'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Settings } from 'lucide-react'
+import { MOTION } from '@/lib/motion-config'
 
 function App() {
   const [activeTab, setActiveTab] = useState("target")
   const [scanComplete, setScanComplete] = useState(false)
+  const [targetState, setTargetState] = useState({ url: '', stage: 'idle' as 'idle' | 'generating' | 'results' })
 
   return (
     <div className="min-h-screen font-sans bg-[#050505] relative">
@@ -20,39 +22,50 @@ function App() {
         <AnimatePresence mode="wait">
           {activeTab === "target" && (
             <motion.div
+              layout
               key="target"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.4 }}
+              transition={{ duration: MOTION.duration.ui }}
+              className="min-h-screen"
+              style={{ pointerEvents: 'none' }}
             >
-              <TargetAcquisition onScanComplete={() => setScanComplete(true)} />
+              <div style={{ pointerEvents: 'auto' }}>
+                <TargetAcquisition
+                  onScanComplete={() => setScanComplete(true)}
+                  url={targetState.url}
+                  stage={targetState.stage}
+                  onUrlChange={(url) => setTargetState(prev => ({ ...prev, url }))}
+                  onStageChange={(stage) => setTargetState(prev => ({ ...prev, stage }))}
+                />
 
-              {scanComplete && (
-                <motion.div
-                  initial={{ opacity: 0, y: 40 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.6, delay: 0.3, ease: [0.4, 0, 0.2, 1] }}
-                  className="px-8 pb-32 space-y-10 relative z-10"
-                >
-                  <div className="flex items-center gap-6">
-                    <div className="h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
-                    <span className="text-[9px] font-mono tracking-[0.2em] text-neutral-700 uppercase">
-                      Persona Synthesized
-                    </span>
-                    <div className="h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
-                  </div>
-                  <PersonaHUD />
-                  <div className="flex items-center gap-6">
-                    <div className="h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
-                    <span className="text-[9px] font-mono tracking-[0.2em] text-neutral-700 uppercase">
-                      Outreach Variants
-                    </span>
-                    <div className="h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
-                  </div>
-                  <HyperComms />
-                </motion.div>
-              )}
+                {scanComplete && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 40 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.6, delay: 0.3, ease: MOTION.ease.premium }}
+                    className="px-8 pb-32 space-y-10 relative z-10"
+                  >
+                    <div className="flex items-center gap-6">
+                      <div className="h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
+                      <span className="text-[9px] font-mono tracking-[0.2em] text-neutral-700 uppercase">
+                        Persona Synthesized
+                      </span>
+                      <div className="h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
+                    </div>
+                    <PersonaHUD />
+                    <div className="flex items-center gap-6">
+                      <div className="h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
+                      <span className="text-[9px] font-mono tracking-[0.2em] text-neutral-700 uppercase">
+                        Outreach Variants
+                      </span>
+                      <div className="h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
+                    </div>
+                    <HyperComms />
+                  </motion.div>
+                )}
+              </div>
             </motion.div>
           )}
 
@@ -62,7 +75,7 @@ function App() {
               initial={{ opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -20 }}
-              transition={{ duration: 0.3 }}
+              transition={{ duration: MOTION.duration.ui }}
               className="p-8 pt-16 relative min-h-screen"
             >
               <div className="fixed inset-0 bg-grid pointer-events-none opacity-15" />
@@ -82,7 +95,7 @@ function App() {
               initial={{ opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -20 }}
-              transition={{ duration: 0.3 }}
+              transition={{ duration: MOTION.duration.ui }}
               className="p-8 pt-16 relative min-h-screen"
             >
               <div className="fixed inset-0 bg-grid pointer-events-none opacity-15" />
@@ -102,7 +115,7 @@ function App() {
               initial={{ opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -20 }}
-              transition={{ duration: 0.3 }}
+              transition={{ duration: MOTION.duration.ui }}
               className="p-8 flex items-center justify-center min-h-screen relative"
             >
               <div className="fixed inset-0 bg-grid pointer-events-none opacity-15" />

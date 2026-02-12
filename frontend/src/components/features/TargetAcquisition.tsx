@@ -2,12 +2,14 @@ import { useState, useEffect, useRef, useCallback } from "react"
 import { motion, AnimatePresence, useMotionValue, useTransform } from "framer-motion"
 import {
     ArrowRight, Linkedin, Twitter, Database, Gauge,
-    Mail, MessageCircle, Phone, Instagram, Send, Copy, Check, RefreshCw
+    Mail, MessageCircle, Phone, Instagram, Send, Copy, Check, RefreshCw,
+    ChevronUp, Github, Globe2, StickyNote, Crosshair, MessageSquareDashed, Languages
 } from "lucide-react"
 import { Globe } from "@/components/ui/globe"
 import { SplineScene } from "@/components/ui/spline-scene"
 import { MOTION } from "@/lib/motion-config"
 import { TypewriterText } from "@/components/ui/typewriter-text"
+import { SUBJECT_VARIANTS, CHANNEL_REPLY_SCORES } from "@/lib/dummy-data"
 
 // ── Config ─────────────────────────────────────────────
 const CHANNELS = [
@@ -131,6 +133,18 @@ export const TargetAcquisition = ({
 }) => {
     const [activeChannel, setActiveChannel] = useState("email")
     const [copied, setCopied] = useState(false)
+    const [expanded, setExpanded] = useState(false)
+    const [subjectVariant, setSubjectVariant] = useState(0)
+    const [language, setLanguage] = useState("EN")
+    const [toneOverride, setToneOverride] = useState("AUTO")
+    const [sources, setSources] = useState({
+        twitter: "",
+        instagram: "",
+        github: "",
+        company: "",
+        notes: "",
+    })
+    const [missionBrief, setMissionBrief] = useState("")
     const containerRef = useRef<HTMLDivElement>(null)
 
     const mouseX = useMotionValue(0.5)
@@ -186,7 +200,7 @@ export const TargetAcquisition = ({
         <div
             ref={containerRef}
             onMouseMove={handleMouseMove}
-            className="w-full min-h-screen relative overflow-hidden cursor-crosshair"
+            className="w-full min-h-screen relative overflow-hidden"
         >
             {/* ═══ z-0: BACKGROUND LAYER ═══ */}
             <motion.div className="fixed inset-0 pointer-events-none z-0" style={{ background: gradientBg }} />
@@ -260,9 +274,9 @@ export const TargetAcquisition = ({
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 60, scale: 0.95 }}
                         transition={{ duration: MOTION.duration.macro, ease: MOTION.ease.premium }}
-                        className="fixed inset-0 z-[25] flex items-center justify-center pointer-events-none px-4"
+                        className="fixed inset-0 z-[25] flex items-center justify-center pointer-events-none px-4 py-8 overflow-y-auto"
                     >
-                        <div className="w-full max-w-[700px] mx-auto pointer-events-auto">
+                        <div className="w-full max-w-[700px] mx-auto pointer-events-auto my-auto">
                             {/* Glass pane */}
                             <div
                                 className="rounded-2xl overflow-hidden border border-white/[0.12]"
@@ -273,16 +287,17 @@ export const TargetAcquisition = ({
                                     boxShadow: '0 0 80px rgba(200,200,220,0.06), 0 0 160px rgba(180,180,200,0.03), inset 0 1px 0 rgba(255,255,255,0.06)',
                                 }}
                             >
-                                {/* Segmented Control */}
+                                {/* Segmented Control with reply scores */}
                                 <div className="px-5 pt-5 pb-0">
                                     <div className="inline-flex items-center rounded-full bg-black/50 border border-white/[0.08] p-[3px]">
                                         {CHANNELS.map((channel) => {
                                             const Icon = channel.icon
                                             const isActive = activeChannel === channel.id
+                                            const replyScore = CHANNEL_REPLY_SCORES[channel.id]
                                             return (
                                                 <button
                                                     key={channel.id}
-                                                    onClick={() => setActiveChannel(channel.id)}
+                                                    onClick={() => { setActiveChannel(channel.id); setSubjectVariant(0) }}
                                                     className="relative px-3 py-1.5 flex items-center gap-1.5"
                                                     style={{ transition: 'none' }}
                                                 >
@@ -294,8 +309,11 @@ export const TargetAcquisition = ({
                                                         />
                                                     )}
                                                     <Icon className={`h-3 w-3 relative z-10 ${isActive ? 'text-black' : 'text-neutral-600'}`} />
-                                                    <span className={`text-[9px] font-mono tracking-[0.1em] relative z-10 ${isActive ? 'text-black font-semibold' : 'text-neutral-600'}`}>
+                                                    <span className={`text-[10px] font-mono tracking-[0.1em] relative z-10 ${isActive ? 'text-black font-semibold' : 'text-neutral-500'}`}>
                                                         {channel.label}
+                                                    </span>
+                                                    <span className={`text-[9px] font-mono relative z-10 ${isActive ? 'text-black/50' : 'text-neutral-500'}`}>
+                                                        {replyScore}%
                                                     </span>
                                                 </button>
                                             )
@@ -303,17 +321,38 @@ export const TargetAcquisition = ({
                                     </div>
                                 </div>
 
-                                {/* Subject */}
+                                {/* Subject with A/B variants */}
                                 <div className="px-6 pt-5 pb-3 border-b border-white/[0.04]">
-                                    <div className="flex items-baseline gap-3">
-                                        <span className="text-[9px] font-mono tracking-[0.2em] text-neutral-500 uppercase shrink-0">SUBJECT</span>
-                                        <span className="text-sm text-white font-medium">{currentMessage.subject}</span>
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-baseline gap-3 flex-1 min-w-0">
+                                            <span className="text-[10px] font-mono tracking-[0.2em] text-neutral-400 uppercase shrink-0">SUBJECT</span>
+                                            <span className="text-sm text-white font-medium truncate">
+                                                {(SUBJECT_VARIANTS[activeChannel] || [])[subjectVariant] || currentMessage.subject}
+                                            </span>
+                                        </div>
+                                        {(SUBJECT_VARIANTS[activeChannel]?.length || 0) > 1 && (
+                                            <div className="flex items-center gap-1 ml-3 shrink-0">
+                                                {SUBJECT_VARIANTS[activeChannel].map((_, i) => (
+                                                    <button
+                                                        key={i}
+                                                        onClick={() => setSubjectVariant(i)}
+                                                        className={`px-2 py-0.5 rounded text-[8px] font-mono tracking-[0.1em] border ${subjectVariant === i
+                                                            ? 'border-white/[0.15] text-white bg-white/[0.06]'
+                                                            : 'border-white/[0.06] text-neutral-600 hover:text-neutral-400'
+                                                            }`}
+                                                        style={{ transition: 'none' }}
+                                                    >
+                                                        {String.fromCharCode(65 + i)}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
 
                                 {/* Body */}
-                                <div className="px-6 py-6 min-h-[260px]">
-                                    <div className="text-lg md:text-xl text-neutral-200 leading-relaxed font-sans whitespace-pre-line">
+                                <div className="px-6 py-6 min-h-[200px] max-h-[45vh] overflow-y-auto no-scrollbar">
+                                    <div className="text-base md:text-lg text-neutral-200 leading-relaxed font-sans whitespace-pre-line">
                                         <TypewriterText key={activeChannel} text={currentMessage.body} speed={14} />
                                         <span
                                             className="inline-block w-[2px] h-[1.1em] bg-white/50 ml-0.5 align-text-bottom"
@@ -322,7 +361,7 @@ export const TargetAcquisition = ({
                                     </div>
                                 </div>
 
-                                {/* 50/50 Actions */}
+                                {/* Actions — 3-way split */}
                                 <div className="flex border-t border-white/[0.06]">
                                     <button
                                         onClick={handleCopy}
@@ -330,24 +369,34 @@ export const TargetAcquisition = ({
                                         style={{ transition: 'none' }}
                                     >
                                         {copied ? (
-                                            <><Check className="h-3.5 w-3.5 text-emerald-400" /><span className="text-[10px] font-mono tracking-[0.15em] text-emerald-400">COPIED</span></>
+                                            <><Check className="h-3.5 w-3.5 text-emerald-400" /><span className="text-[11px] font-mono tracking-[0.15em] text-emerald-400">COPIED</span></>
                                         ) : (
-                                            <><Copy className="h-3.5 w-3.5" /><span className="text-[10px] font-mono tracking-[0.15em]">COPY OUTREACH</span></>
+                                            <><Copy className="h-3.5 w-3.5" /><span className="text-[11px] font-mono tracking-[0.15em]">COPY</span></>
                                         )}
+                                    </button>
+                                    <button
+                                        className="flex-1 flex items-center justify-center gap-2 py-4 text-neutral-500 hover:text-white hover:bg-white/[0.04] border-r border-white/[0.06]"
+                                        style={{ transition: 'none' }}
+                                    >
+                                        <RefreshCw className="h-3.5 w-3.5" />
+                                        <span className="text-[11px] font-mono tracking-[0.15em]">REGENERATE</span>
                                     </button>
                                     <button
                                         className="flex-1 flex items-center justify-center gap-2 py-4 text-neutral-500 hover:text-white hover:bg-white/[0.04] rounded-br-2xl"
                                         style={{ transition: 'none' }}
                                     >
-                                        <RefreshCw className="h-3.5 w-3.5" />
-                                        <span className="text-[10px] font-mono tracking-[0.15em]">REGENERATE</span>
+                                        <MessageSquareDashed className="h-3.5 w-3.5" />
+                                        <span className="text-[11px] font-mono tracking-[0.15em]">SIMULATE REPLY</span>
                                     </button>
                                 </div>
                             </div>
 
                             <div className="flex justify-between items-center mt-4 px-2">
                                 <button onClick={handleBack} className="text-[10px] font-mono tracking-[0.15em] text-neutral-500 hover:text-white" style={{ transition: 'none' }}>← NEW TARGET</button>
-                                <span className="text-[9px] font-mono tracking-[0.15em] text-neutral-700">{currentMessage.body.length} CHARS · LLAMA 3.1</span>
+                                <div className="flex items-center gap-3">
+                                    <span className="text-[8px] font-mono tracking-[0.1em] text-neutral-700 bg-white/[0.03] px-1.5 py-0.5 rounded border border-white/[0.04]">{language}</span>
+                                    <span className="text-[9px] font-mono tracking-[0.15em] text-neutral-700">{currentMessage.body.length} CHARS · LLAMA 3.1</span>
+                                </div>
                             </div>
                         </div>
                     </motion.div>
@@ -473,8 +522,176 @@ export const TargetAcquisition = ({
                         boxShadow: '0 0 80px rgba(200,200,220,0.07), 0 0 160px rgba(180,180,200,0.035), 0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.08)',
                     }}
                 >
-                    <div className="px-5 pt-4 pb-1">
+                    {/* ── Expanded Intel Panel ── */}
+                    <AnimatePresence>
+                        {expanded && (
+                            <motion.div
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: 'auto', opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                transition={{ duration: 0.4, ease: MOTION.ease.premium }}
+                                className="overflow-hidden"
+                            >
+                                <div className="px-5 pt-5 pb-5 space-y-5">
+                                    {/* Mission Brief */}
+                                    <div>
+                                        <div className="flex items-center gap-2 mb-2.5">
+                                            <Crosshair className="h-3.5 w-3.5 text-neutral-500" />
+                                            <span className="text-[10px] font-mono tracking-[0.25em] text-neutral-400 uppercase">Mission Brief</span>
+                                        </div>
+                                        <textarea
+                                            value={missionBrief}
+                                            onChange={(e) => setMissionBrief(e.target.value)}
+                                            placeholder="What's this outreach for? e.g. Pitch our AI analytics platform, Recruit for Senior ML role..."
+                                            disabled={stage !== "idle"}
+                                            rows={2}
+                                            className="w-full bg-white/[0.03] border border-white/[0.06] rounded-lg px-3.5 py-2.5 text-[13px] font-mono text-white placeholder:text-neutral-600 focus:outline-none focus:border-white/[0.15] resize-none disabled:opacity-40"
+                                            style={{ transition: 'border-color 0.2s' }}
+                                        />
+                                    </div>
+
+                                    {/* Additional Sources Grid */}
+                                    <div>
+                                        <span className="text-[10px] font-mono tracking-[0.25em] text-neutral-400 uppercase mb-2.5 block">Additional Intel Sources</span>
+                                        <div className="grid grid-cols-2 gap-2.5">
+                                            {/* Twitter */}
+                                            <div className="flex items-center gap-2.5 bg-white/[0.03] border border-white/[0.06] rounded-lg px-3.5 py-2.5">
+                                                <Twitter className="h-3.5 w-3.5 text-neutral-500 shrink-0" />
+                                                <input
+                                                    type="text"
+                                                    value={sources.twitter}
+                                                    onChange={(e) => setSources(s => ({ ...s, twitter: e.target.value }))}
+                                                    placeholder="@handle"
+                                                    disabled={stage !== "idle"}
+                                                    className="flex-1 bg-transparent text-[13px] font-mono text-white placeholder:text-neutral-600 focus:outline-none disabled:opacity-40 min-w-0"
+                                                />
+                                            </div>
+                                            {/* Instagram */}
+                                            <div className="flex items-center gap-2.5 bg-white/[0.03] border border-white/[0.06] rounded-lg px-3.5 py-2.5">
+                                                <Instagram className="h-3.5 w-3.5 text-neutral-500 shrink-0" />
+                                                <input
+                                                    type="text"
+                                                    value={sources.instagram}
+                                                    onChange={(e) => setSources(s => ({ ...s, instagram: e.target.value }))}
+                                                    placeholder="@handle"
+                                                    disabled={stage !== "idle"}
+                                                    className="flex-1 bg-transparent text-[13px] font-mono text-white placeholder:text-neutral-600 focus:outline-none disabled:opacity-40 min-w-0"
+                                                />
+                                            </div>
+                                            {/* GitHub */}
+                                            <div className="flex items-center gap-2.5 bg-white/[0.03] border border-white/[0.06] rounded-lg px-3.5 py-2.5">
+                                                <Github className="h-3.5 w-3.5 text-neutral-500 shrink-0" />
+                                                <input
+                                                    type="text"
+                                                    value={sources.github}
+                                                    onChange={(e) => setSources(s => ({ ...s, github: e.target.value }))}
+                                                    placeholder="username"
+                                                    disabled={stage !== "idle"}
+                                                    className="flex-1 bg-transparent text-[13px] font-mono text-white placeholder:text-neutral-600 focus:outline-none disabled:opacity-40 min-w-0"
+                                                />
+                                            </div>
+                                            {/* Company */}
+                                            <div className="flex items-center gap-2.5 bg-white/[0.03] border border-white/[0.06] rounded-lg px-3.5 py-2.5">
+                                                <Globe2 className="h-3.5 w-3.5 text-neutral-500 shrink-0" />
+                                                <input
+                                                    type="text"
+                                                    value={sources.company}
+                                                    onChange={(e) => setSources(s => ({ ...s, company: e.target.value }))}
+                                                    placeholder="company.com"
+                                                    disabled={stage !== "idle"}
+                                                    className="flex-1 bg-transparent text-[13px] font-mono text-white placeholder:text-neutral-600 focus:outline-none disabled:opacity-40 min-w-0"
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Manual Notes */}
+                                    <div className="flex items-start gap-2.5 bg-white/[0.03] border border-white/[0.06] rounded-lg px-3.5 py-2.5">
+                                        <StickyNote className="h-3.5 w-3.5 text-neutral-500 shrink-0 mt-0.5" />
+                                        <textarea
+                                            value={sources.notes}
+                                            onChange={(e) => setSources(s => ({ ...s, notes: e.target.value }))}
+                                            placeholder="Manual notes about the prospect..."
+                                            disabled={stage !== "idle"}
+                                            rows={2}
+                                            className="flex-1 bg-transparent text-[13px] font-mono text-white placeholder:text-neutral-600 focus:outline-none resize-none disabled:opacity-40 min-w-0"
+                                        />
+                                    </div>
+
+                                    {/* Language & Tone Preferences */}
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div>
+                                            <div className="flex items-center gap-2 mb-2.5">
+                                                <Languages className="h-3.5 w-3.5 text-neutral-500" />
+                                                <span className="text-[10px] font-mono tracking-[0.25em] text-neutral-400 uppercase">Language</span>
+                                            </div>
+                                            <div className="inline-flex items-center rounded-lg bg-white/[0.03] border border-white/[0.06] p-[2px]">
+                                                {['EN', 'HI', 'HINGLISH'].map((lang) => (
+                                                    <button
+                                                        key={lang}
+                                                        onClick={() => setLanguage(lang)}
+                                                        disabled={stage !== 'idle'}
+                                                        className={`relative px-3 py-1.5 text-[10px] font-mono tracking-[0.1em] disabled:opacity-40 ${language === lang ? 'text-white' : 'text-neutral-600'
+                                                            }`}
+                                                        style={{ transition: 'none' }}
+                                                    >
+                                                        {language === lang && (
+                                                            <motion.div
+                                                                layoutId="lang-pill"
+                                                                className="absolute inset-0 bg-white/[0.08] rounded-md"
+                                                                transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                                                            />
+                                                        )}
+                                                        <span className="relative z-10">{lang}</span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <span className="text-[10px] font-mono tracking-[0.25em] text-neutral-400 uppercase mb-2.5 block">Tone Override</span>
+                                            <div className="inline-flex items-center rounded-lg bg-white/[0.03] border border-white/[0.06] p-[2px]">
+                                                {['AUTO', 'FORMAL', 'CASUAL'].map((tone) => (
+                                                    <button
+                                                        key={tone}
+                                                        onClick={() => setToneOverride(tone)}
+                                                        disabled={stage !== 'idle'}
+                                                        className={`relative px-3 py-1.5 text-[10px] font-mono tracking-[0.1em] disabled:opacity-40 ${toneOverride === tone ? 'text-white' : 'text-neutral-600'
+                                                            }`}
+                                                        style={{ transition: 'none' }}
+                                                    >
+                                                        {toneOverride === tone && (
+                                                            <motion.div
+                                                                layoutId="tone-pill"
+                                                                className="absolute inset-0 bg-white/[0.08] rounded-md"
+                                                                transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                                                            />
+                                                        )}
+                                                        <span className="relative z-10">{tone}</span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="h-px bg-gradient-to-r from-transparent via-white/[0.06] to-transparent" />
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+
+                    {/* ── Primary Input Row ── */}
+                    <div className="px-5 pt-4 pb-1 flex items-center justify-between">
                         <span className="text-[10px] font-mono tracking-[0.25em] text-neutral-400 uppercase">Target Acquisition</span>
+                        <button
+                            onClick={() => setExpanded(!expanded)}
+                            disabled={stage !== "idle"}
+                            className="flex items-center gap-1.5 text-[9px] font-mono tracking-[0.15em] text-neutral-500 hover:text-neutral-300 uppercase disabled:opacity-30 disabled:cursor-not-allowed"
+                            style={{ transition: 'color 0.2s' }}
+                        >
+                            {expanded ? 'LESS' : '+ MORE INTEL'}
+                            <motion.div animate={{ rotate: expanded ? 180 : 0 }} transition={{ duration: 0.3 }}>
+                                <ChevronUp className="h-3 w-3" />
+                            </motion.div>
+                        </button>
                     </div>
                     <div className="flex items-center gap-3 px-5 pb-4">
                         <input

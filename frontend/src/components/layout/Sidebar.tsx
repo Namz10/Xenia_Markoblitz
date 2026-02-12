@@ -55,10 +55,14 @@ export const Sidebar = ({ activeTab, onTabChange }: { activeTab: string, onTabCh
                 />
 
                 {/* Logo */}
-                <div className="flex items-center gap-1.5 pr-4 border-r border-white/[0.08]">
+                <button
+                    onClick={() => onTabChange('target')}
+                    className="flex items-center gap-1.5 pr-4 border-r border-white/[0.08] hover:opacity-80"
+                    style={{ transition: 'opacity 0.2s' }}
+                >
                     <span className="text-xs font-mono font-bold text-white tracking-tight">VOID</span>
-                    <span className="text-xs font-mono text-neutral-500 tracking-tight">REACH</span>
-                </div>
+                    <span className="text-xs font-mono text-blue-400/80 tracking-tight">REACH</span>
+                </button>
 
                 {/* Navigation pills */}
                 <nav className="flex items-center gap-1">

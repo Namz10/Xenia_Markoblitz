@@ -4,8 +4,9 @@ import { TargetAcquisition } from '@/components/features/TargetAcquisition'
 import { PersonaHUD } from '@/components/features/PersonaHUD'
 import { HyperComms } from '@/components/features/HyperComms'
 import { DeepMemory } from '@/components/features/DeepMemory'
+import { ScrapedDataViewer } from '@/components/features/ScrapedDataViewer'
+import { ConfigPanel } from '@/components/features/ConfigPanel'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Settings } from 'lucide-react'
 import { MOTION } from '@/lib/motion-config'
 
 function App() {
@@ -49,15 +50,25 @@ function App() {
                   >
                     <div className="flex items-center gap-6">
                       <div className="h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
-                      <span className="text-[9px] font-mono tracking-[0.2em] text-neutral-700 uppercase">
+                      <span className="text-[10px] font-mono tracking-[0.2em] text-blue-400/50 uppercase">
                         Persona Synthesized
                       </span>
                       <div className="h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
                     </div>
                     <PersonaHUD />
+
                     <div className="flex items-center gap-6">
                       <div className="h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
-                      <span className="text-[9px] font-mono tracking-[0.2em] text-neutral-700 uppercase">
+                      <span className="text-[10px] font-mono tracking-[0.2em] text-violet-400/50 uppercase">
+                        Scraped Intel
+                      </span>
+                      <div className="h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
+                    </div>
+                    <ScrapedDataViewer />
+
+                    <div className="flex items-center gap-6">
+                      <div className="h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
+                      <span className="text-[10px] font-mono tracking-[0.2em] text-emerald-400/50 uppercase">
                         Outreach Variants
                       </span>
                       <div className="h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
@@ -83,7 +94,7 @@ function App() {
                 <span className="font-black uppercase leading-none" style={{ fontSize: '12vw', color: 'rgba(255,255,255,0.02)', letterSpacing: '-0.04em' }}>MESSAGES</span>
               </div>
               <div className="max-w-5xl mx-auto space-y-8 relative z-10 pt-[8vh]">
-                <span className="text-[9px] font-mono tracking-[0.2em] text-neutral-600 uppercase">Generated outreach variants ready to deploy</span>
+                <span className="text-[10px] font-mono tracking-[0.2em] text-neutral-500 uppercase">Generated outreach variants ready to deploy</span>
                 <HyperComms />
               </div>
             </motion.div>
@@ -103,7 +114,7 @@ function App() {
                 <span className="font-black uppercase leading-none" style={{ fontSize: '12vw', color: 'rgba(255,255,255,0.02)', letterSpacing: '-0.04em' }}>MEMORY</span>
               </div>
               <div className="max-w-6xl mx-auto space-y-8 relative z-10 pt-[8vh]">
-                <span className="text-[9px] font-mono tracking-[0.2em] text-neutral-600 uppercase">Prospect history and outreach performance</span>
+                <span className="text-[10px] font-mono tracking-[0.2em] text-neutral-500 uppercase">Prospect history and outreach performance</span>
                 <DeepMemory />
               </div>
             </motion.div>
@@ -116,17 +127,15 @@ function App() {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -20 }}
               transition={{ duration: MOTION.duration.ui }}
-              className="p-8 flex items-center justify-center min-h-screen relative"
+              className="p-8 pt-16 relative min-h-screen"
             >
               <div className="fixed inset-0 bg-grid pointer-events-none opacity-15" />
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-0">
-                <span className="font-black uppercase leading-none" style={{ fontSize: '15vw', color: 'rgba(255,255,255,0.02)', letterSpacing: '-0.04em' }}>CONFIG</span>
+              <div className="absolute top-16 left-8 pointer-events-none select-none z-0">
+                <span className="font-black uppercase leading-none" style={{ fontSize: '12vw', color: 'rgba(255,255,255,0.02)', letterSpacing: '-0.04em' }}>CONFIG</span>
               </div>
-              <div className="text-center space-y-4 relative z-10">
-                <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl border border-white/[0.06]">
-                  <Settings className="h-4 w-4 text-neutral-600" />
-                </div>
-                <p className="text-[9px] font-mono tracking-[0.2em] text-neutral-600 uppercase">LLM settings • API keys • Channels</p>
+              <div className="max-w-6xl mx-auto space-y-8 relative z-10 pt-[8vh]">
+                <span className="text-[10px] font-mono tracking-[0.2em] text-neutral-500 uppercase">Engine configuration and batch operations</span>
+                <ConfigPanel />
               </div>
             </motion.div>
           )}

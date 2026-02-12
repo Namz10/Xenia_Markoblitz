@@ -17,16 +17,20 @@
 @layer base {
   html {
     scroll-behavior: smooth;
-    cursor: crosshair;
   }
 
   body {
     font-family: var(--font-sans);
+    font-weight: 450;
     background: #050505;
     color: #ffffff;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    cursor: crosshair;
+  }
+
+  /* Make mono text slightly bolder for readability on dark bg */
+  .font-mono {
+    font-weight: 500;
   }
 
   /* Precision ring cursor for interactive elements */
@@ -37,7 +41,7 @@
   textarea,
   select,
   label {
-    cursor: crosshair;
+    cursor: pointer;
   }
 
   ::selection {

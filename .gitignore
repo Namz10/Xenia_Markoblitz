@@ -1,0 +1,41 @@
+# Python Environment
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.env
+
+# MacOS Metadata
+.DS_Store
+
+# IDE / Editor
+.vscode/
+.idea/
+
+# Project Artifacts
+output/
+xenia.db
+xenia.log
+geckodriver.log
+
+# Testing
+.pytest_cache/
+coverage.xml
+.coverage
+
+# Apify Wrapper - if storing tokens
+apify_token.txt
+# Node
+node_modules/
+frontend/node_modules/
+
+# Build outputs
+dist/
+frontend/dist/
+
+# Data & databases
+data/
+*.db
+*.sqlite3
+*.bin
+venv/

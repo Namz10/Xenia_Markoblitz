@@ -77,6 +77,21 @@ CREATE INDEX IF NOT EXISTS idx_personas_company ON personas(company);
 CREATE INDEX IF NOT EXISTS idx_scraped_platform ON scraped_data(platform);
 CREATE INDEX IF NOT EXISTS idx_social_proof_type ON social_proof(proof_type);
 CREATE INDEX IF NOT EXISTS idx_messages_score ON messages(success_score DESC);
+
+CREATE TABLE IF NOT EXISTS generated_messages (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    persona_id   INTEGER REFERENCES personas(id),
+    channel      TEXT NOT NULL,       -- 'email', 'linkedin', 'whatsapp'
+    subject      TEXT DEFAULT '',     -- email subject line (empty for DMs)
+    body         TEXT NOT NULL,
+    model        TEXT DEFAULT '',     -- 'llama3:8b' or model identifier
+    temperature  REAL DEFAULT 0.7,
+    word_count   INTEGER DEFAULT 0,
+    generated_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_generated_channel ON generated_messages(channel);
+CREATE INDEX IF NOT EXISTS idx_generated_persona ON generated_messages(persona_id);
 """
 
 

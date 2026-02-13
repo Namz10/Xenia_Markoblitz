@@ -23,13 +23,15 @@ from pathlib import Path
 from config import OUTPUT_DIR, SCRAPER_TIMEOUT
 import database as db
 from scrapers.github_scraper import GitHubScraper
+from scrapers.linkedin_scraper import LinkedInScraper
+from scrapers.twitter_scraper import TwitterScraper
 from scrapers.company_scraper import CompanyScraper
 from scrapers.apify_scraper import ApifyScraper
 from analysis.deduplication import build_corpus
 from analysis.nlp_pipeline import analyse_text
 from analysis.social_proof import mine_social_proof
+from analysis.manual_linkedin import build_manual_linkedin_scrape
 from synthesis.persona import synthesise_persona, store_persona
-from synthesis.outreach_engine import OutreachEngine
 
 # Enhanced Pipeline Import
 from pipeline.runner import run_enhanced_pipeline
@@ -59,6 +61,7 @@ async def run_pipeline(
     twitter_handle: str = "",
     github_username: str = "",
     company_name: str = "",
+    linkedin_text: str = "",
     **kwargs,
 ) -> dict:
     """
@@ -75,6 +78,7 @@ async def run_pipeline(
     tasks = []
     scraper_map = {}
 
+    # ── 2a. Native Scrapers (GitHub, Company, LinkedIn, Twitter) ────────
     if github_username:
         scraper = GitHubScraper()
         tasks.append(scraper.scrape(github_username))
@@ -86,17 +90,31 @@ async def run_pipeline(
         tasks.append(scraper.scrape(company_name))
         scraper_map["company"] = company_name
         logger.info("  → Company: %s", company_name)
+    
+    # Native LinkedIn scraper (search-based)
+    if linkedin_url:
+        scraper = LinkedInScraper()
+        tasks.append(scraper.scrape(linkedin_url))
+        scraper_map["linkedin_native"] = linkedin_url
+        logger.info("  → LinkedIn (Native): %s", linkedin_url)
+    
+    # Native Twitter scraper (syndication API + Nitter)
+    if twitter_handle:
+        scraper = TwitterScraper()
+        tasks.append(scraper.scrape(twitter_handle))
+        scraper_map["twitter_native"] = twitter_handle
+        logger.info("  → Twitter (Native): @%s", twitter_handle)
 
-    # ── 2b. Apify Scrapers (Primary for LinkedIn/Twitter) ────────────────
+    # ── 2b. Apify Scrapers (Enrichment layer) ────────────────────────────
     apify = ApifyScraper()
     if linkedin_url:
         tasks.append(apify.scrape_linkedin(linkedin_url))
-        scraper_map["linkedin"] = linkedin_url
-        logger.info("  → LinkedIn (Apify): %s", linkedin_url)
+        scraper_map["linkedin_apify"] = linkedin_url
+        logger.info("  → LinkedIn (Apify enrichment): %s", linkedin_url)
     if twitter_handle:
         tasks.append(apify.scrape_twitter(twitter_handle))
-        scraper_map["twitter"] = twitter_handle
-        logger.info("  → Twitter (Apify): @%s", twitter_handle)
+        scraper_map["twitter_apify"] = twitter_handle
+        logger.info("  → Twitter (Apify enrichment): @%s", twitter_handle)
 
     if not tasks:
         logger.error("No targets provided. Use --help for usage.")
@@ -107,11 +125,20 @@ async def run_pipeline(
 
     # Convert to dict format and handle exceptions
     scrape_results = []
+    scraper_names = list(scraper_map.keys())
+    
+    logger.info("─" * 60)
+    logger.info("SCRAPER RESULTS SUMMARY")
+    logger.info("─" * 60)
+    
     for i, result in enumerate(results):
+        scraper_name = scraper_names[i] if i < len(scraper_names) else f"scraper_{i}"
+        
         if isinstance(result, Exception):
-            logger.error("Scraper exception: %s", result)
+            logger.error("✗ %s FAILED (Exception)", scraper_name.upper())
+            logger.error("  └─ Error: %s", str(result)[:200])
             scrape_results.append({
-                "platform": list(scraper_map.keys())[i],
+                "platform": scraper_name,
                 "success": False,
                 "error": str(result),
                 "data": {},
@@ -119,9 +146,81 @@ async def run_pipeline(
             })
         else:
             result_dict = result.to_dict()
-            status = "✓" if result_dict.get("success") else "✗"
-            logger.info("  %s %s scraper completed", status, result_dict.get("platform", "?"))
+            success = result_dict.get("success", False)
+            platform = result_dict.get("platform", scraper_name)
+            
+            if success:
+                # Extract key data for debug summary
+                data = result_dict.get("data", {})
+                profile = data.get("profile", {})
+                raw_text_len = len(result_dict.get("raw_text", ""))
+                
+                logger.info("✓ %s SUCCESS", platform.upper())
+                
+                # Show what was extracted
+                extracted = []
+                if profile.get("name"):
+                    extracted.append(f"name='{profile['name']}'")
+                if profile.get("role") or profile.get("title"):
+                    role = profile.get("role") or profile.get("title")
+                    extracted.append(f"role='{role}'")
+                if profile.get("company"):
+                    extracted.append(f"company='{profile['company']}'")
+                if raw_text_len > 0:
+                    extracted.append(f"text={raw_text_len} chars")
+                
+                # Platform-specific data
+                if platform == "github":
+                    repos = data.get("repositories", [])
+                    if repos:
+                        extracted.append(f"repos={len(repos)}")
+                elif platform == "linkedin":
+                    posts = data.get("posts", [])
+                    if posts:
+                        extracted.append(f"posts={len(posts)}")
+                elif platform == "twitter":
+                    tweets = data.get("tweets", [])
+                    if tweets:
+                        extracted.append(f"tweets={len(tweets)}")
+                
+                if extracted:
+                    logger.info("  └─ Extracted: %s", ", ".join(extracted))
+                else:
+                    logger.warning("  └─ ⚠ No data extracted (empty result)")
+            else:
+                error = result_dict.get("error", "Unknown error")
+                logger.error("✗ %s FAILED", platform.upper())
+                logger.error("  └─ Reason: %s", error[:200])
+            
             scrape_results.append(result_dict)
+    
+    logger.info("─" * 60)
+    successful = sum(1 for r in scrape_results if r.get("success"))
+    logger.info("Total: %d/%d scrapers successful", successful, len(scrape_results))
+    logger.info("─" * 60)
+
+    # ── 2c. Manual LinkedIn Fallback ──────────────────────────────────────
+    linkedin_success = any(
+        r.get("platform") == "linkedin" and r.get("success")
+        for r in scrape_results
+    )
+
+    if not linkedin_success and linkedin_text:
+        logger.info("")
+        logger.info("LinkedIn scraper failed or unavailable.")
+        logger.info("Using manual LinkedIn input as fallback.")
+        logger.info("")
+        
+        manual_result = build_manual_linkedin_scrape(linkedin_text)
+        scrape_results.append(manual_result)
+        
+        if manual_result.get("success"):
+            char_count = manual_result.get("metadata", {}).get("char_count", 0)
+            logger.info("✓ LINKEDIN_MANUAL SUCCESS")
+            logger.info("  └─ Extracted: text=%d chars", char_count)
+        else:
+            logger.error("✗ LINKEDIN_MANUAL FAILED")
+            logger.error("  └─ Reason: %s", manual_result.get("error", "Unknown"))
 
     # ── 3. Build deduplicated corpus ─────────────────────────────────────
     logger.info("Building deduplicated corpus...")
@@ -174,18 +273,6 @@ async def run_pipeline(
         },
     )
 
-    # ── 8. Generate Outreach (Optional) ──────────────────────────────────
-    outreach_result = None
-    if kwargs.get("generate_outreach"):
-        logger.info("Generating personalized outreach...")
-        engine = OutreachEngine()
-        outreach_result = engine.generate(persona)
-        persona["outreach"] = outreach_result
-        if outreach_result["success"]:
-            logger.info("  Outreach message generated successfully")
-        else:
-            logger.warning("  Outreach generation failed: %s", outreach_result.get("error"))
-
     # ── 6.5 Enhanced Persona Pipeline (V2) ──────────────────────────────
     logger.info("Running enhanced pipeline (v2)...")
     try:
@@ -197,6 +284,38 @@ async def run_pipeline(
         logger.error("  Enhanced pipeline failed: %s", e)
         persona_v2 = None
         stages_v2 = {"status": "error", "reason": str(e)}
+
+    # ── 8. Generate LLM-Powered Outreach (Optional) ────────────────────────
+    outreach_result = None
+    if kwargs.get("generate_outreach"):
+        from services.message_generator import generate_outreach_messages, store_messages
+        from services.llm_service import OllamaUnavailableError, OllamaGenerationError
+
+        user_context = {
+            "your_name": kwargs.get("user_name", ""),
+            "your_company": kwargs.get("user_company", ""),
+            "pitch": kwargs.get("pitch", ""),
+        }
+
+        logger.info("Generating LLM-powered outreach messages...")
+        try:
+            # Use v2 persona if available, otherwise v1
+            profile_for_llm = persona_v2 if persona_v2 else persona
+            outreach_result = generate_outreach_messages(
+                persona_profile=profile_for_llm,
+                user_context=user_context,
+            )
+            persona["outreach"] = outreach_result
+            logger.info(
+                "  ✓ Messages generated for: %s",
+                ", ".join(outreach_result.get("messages", {}).keys()),
+            )
+        except OllamaUnavailableError as e:
+            logger.error("  ✗ Ollama not available: %s", e)
+            outreach_result = {"success": False, "error": str(e)}
+        except OllamaGenerationError as e:
+            logger.error("  ✗ LLM generation failed: %s", e)
+            outreach_result = {"success": False, "error": str(e)}
 
     # ── 7. Store in SQLite ───────────────────────────────────────────────
     logger.info("Storing persona in database...")
@@ -221,6 +340,20 @@ async def run_pipeline(
         with open(output_file_v2, "w", encoding="utf-8") as f:
             f.write(persona_v2.model_dump_json(indent=2))
         logger.info("  Enhanced V2 Output saved: %s", output_file_v2)
+
+    # Save messages JSON + store in DB
+    if outreach_result and outreach_result.get("success"):
+        messages_file = OUTPUT_DIR / f"messages_{name_slug}_{timestamp}.json"
+        with open(messages_file, "w", encoding="utf-8") as f:
+            json.dump(outreach_result, f, indent=2, ensure_ascii=False, default=str)
+        logger.info("  Messages saved: %s", messages_file)
+
+        # Store in database
+        try:
+            from services.message_generator import store_messages
+            store_messages(outreach_result, persona_id=persona_id)
+        except Exception as e:
+            logger.warning("  Could not store messages in DB: %s", e)
 
     return {
         "persona": persona,
@@ -343,12 +476,17 @@ Examples:
         """,
     )
     parser.add_argument("--linkedin", default="", help="LinkedIn profile URL")
+    parser.add_argument("--linkedin-text", default="", help="Manual LinkedIn text (fallback if scraper fails)")
     parser.add_argument("--twitter", default="", help="Twitter/X handle (with or without @)")
     parser.add_argument("--github", default="", help="GitHub username")
     parser.add_argument("--company", default="", help="Company name")
     parser.add_argument("--json-only", action="store_true", help="Output raw JSON only (no pretty print)")
-    parser.add_argument("--outreach", action="store_true", help="Generate personalized outreach message")
+    parser.add_argument("--outreach", action="store_true", help="Generate LLM-powered outreach messages")
     parser.add_argument("--timeout", type=int, default=SCRAPER_TIMEOUT, help="Scraper timeout in seconds")
+    # LLM outreach context
+    parser.add_argument("--user-name", default="", help="Your name (for outreach messages)")
+    parser.add_argument("--user-company", default="", help="Your company (for outreach messages)")
+    parser.add_argument("--pitch", default="", help="What you're offering (for outreach messages)")
     return parser.parse_args()
 
 
@@ -373,10 +511,14 @@ def main():
     # Run the async pipeline
     result = asyncio.run(run_pipeline(
         linkedin_url=args.linkedin,
+        linkedin_text=args.linkedin_text,
         twitter_handle=args.twitter,
         github_username=args.github,
         company_name=args.company,
-        generate_outreach=args.outreach
+        generate_outreach=args.outreach,
+        user_name=args.user_name,
+        user_company=args.user_company,
+        pitch=args.pitch,
     ))
 
     if not result:
@@ -387,23 +529,36 @@ def main():
         print(json.dumps(result, indent=2, default=str))
     else:
         print_persona(result["persona"])
-        if args.outreach and result["outreach"]:
+        if args.outreach and result.get("outreach"):
             outreach = result["outreach"]
-            if outreach["success"]:
-                print(f"{'═' * 72}")
-                print(f"\033[1m\033[96m  PERSONALIZED OUTREACH MESSAGE\033[0m")
-                print(f"{'═' * 72}\n")
-                print(outreach["outreach_message"])
+            if outreach.get("success") and "messages" in outreach:
+                BOLD = "\033[1m"
+                CYAN = "\033[96m"
+                GREEN = "\033[92m"
+                YELLOW = "\033[93m"
+                RESET = "\033[0m"
+                DIM = "\033[2m"
+
                 print(f"\n{'═' * 72}")
-                print(f"\033[1m  REASONING SUMMARY\033[0m")
-                print(f"{'─' * 40}")
-                for point in outreach["reasoning_summary"]:
-                    print(f"  • {point}")
+                print(f"{BOLD}{CYAN}  LLM-GENERATED OUTREACH MESSAGES{RESET}")
+                print(f"{'═' * 72}")
+
+                for channel, msg in outreach["messages"].items():
+                    print(f"\n{BOLD}{GREEN}  📨 {channel.upper()}{RESET}")
+                    print(f"  {'─' * 40}")
+                    if msg.get("subject"):
+                        print(f"  {YELLOW}Subject:{RESET} {msg['subject']}")
+                        print()
+                    print(f"  {msg['body']}")
+                    print(f"\n  {DIM}[{msg['word_count']} words]{RESET}")
+
+                meta = outreach.get("metadata", {})
+                print(f"\n{'═' * 72}")
+                print(f"  {DIM}Model: {meta.get('model', '?')} | "
+                      f"Temp: {meta.get('temperature', '?')}{RESET}")
                 print(f"{'═' * 72}\n")
             else:
-                print(f"\n\033[91mOutreach generation failed: {outreach.get('error')}\033[0m")
-                if "missing_signals" in outreach:
-                    print(f"Missing signals: {', '.join(outreach['missing_signals'])}")
+                print(f"\n\033[91m❌ Outreach generation failed: {outreach.get('error', 'Unknown error')}\033[0m")
 
 
 if __name__ == "__main__":

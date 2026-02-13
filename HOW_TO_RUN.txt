@@ -45,7 +45,45 @@ python generate_outreach.py --input output/persona_satya_xxx.json --pretty
 
 ---
 
-## 5. Troubleshooting
+## 5. LLM-Powered Outreach (Ollama)
+The system uses a local LLM via Ollama for hyper-personalized message generation.
+No external AI APIs — fully offline.
+
+### Setup
+1. Install Ollama: https://ollama.ai/download (Windows installer available)
+2. Pull a model:
+```powershell
+ollama pull llama3:8b
+```
+3. Verify it's running:
+```powershell
+ollama list
+```
+
+### Generate Messages
+```powershell
+python main.py --github karpathy --outreach --user-name "Your Name" --user-company "YourCo" --pitch "AI dev tools for ML teams"
+```
+
+The system will:
+- Scrape target data → Build persona → Generate 3 messages (Email, LinkedIn DM, WhatsApp)
+- Save to `output/messages_*.json`
+- If Ollama is not running, it will show a clear error (no silent fallback)
+
+### Standalone Message Generation
+```powershell
+python services/message_generator.py --persona output/persona_v2_andrej_xxx.json --name "You" --company "Co" --pitch "Your offering"
+```
+
+### Model Fallback Chain
+The system tries models in this order: llama3:8b → mistral:7b → phi3:mini → llama3.2:1b.
+It auto-detects whichever is installed.
+
+---
+
+## 6. Troubleshooting
 - **Permission Errors (403)**: Ensure your Apify token has access to the LinkedIn/Twitter actors.
 - **Missing Role**: If role extraction fails, ensure the Twitter bio contains keywords like "at", "of", or "@" (e.g., "CEO @ Microsoft").
 - **PowerShell Quote Error**: Always wrap URLs and names in double quotes.
+- **Ollama Connection Error**: Make sure `ollama serve` is running. Check with `ollama list`.
+- **No Models Error**: Run `ollama pull llama3:8b` to download the default model.

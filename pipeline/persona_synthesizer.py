@@ -23,6 +23,12 @@ from pipeline.schemas import (
     PersonaProfile,
     ToneClassification,
 )
+from analysis.identity_extractor import extract_identity
+from analysis.topic_synthesis import (
+    filter_low_signal_tokens,
+    synthesize_topics,
+    deduplicate_topics,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -51,12 +57,15 @@ class PersonaSynthesizer:
         -------
         PersonaProfile  (validated Pydantic model)
         """
+        # ── Extract identity from LinkedIn text (if role/company missing) ───
+        role, company = self._extract_identity_fallback(profile)
+        
         # ── Inferred fields ──────────────────────────────────────────────
-        seniority = _infer_seniority(profile.role)
+        seniority = _infer_seniority(role or profile.role)
         industry = _infer_industry(
             skills=self._extract_skills(profile),
             jargon=signature.technical_jargon,
-            company=profile.company,
+            company=company or profile.company,
         )
 
         # ── Communication preferences ────────────────────────────────────
@@ -79,10 +88,10 @@ class PersonaSynthesizer:
         mirror_guide = self._build_tone_guide(signature, comm)
 
         return PersonaProfile(
-            # Identity
+            # Identity (use extracted fallback if original is missing)
             name=profile.name or "Unknown",
-            role=profile.role,
-            company=profile.company,
+            role=role or profile.role,
+            company=company or profile.company,
             seniority=seniority,
             industry=industry,
             location=profile.location,
@@ -139,7 +148,7 @@ class PersonaSynthesizer:
         profile: CleanedProfile,
         signature: LinguisticSignature,
     ) -> tuple:
-        """Extract professional / personal interests and pain points."""
+        """Extract professional / personal interests and pain points with filtering."""
         professional: Set[str] = set()
         personal: Set[str] = set()
         pain_points: Set[str] = set()
@@ -179,8 +188,19 @@ class PersonaSynthesizer:
         for term in signature.technical_jargon:
             professional.add(term)
 
+        # ── CRITICAL: Filter low-signal tokens and synthesize topics ──────
+        raw_tokens = list(professional)
+        filtered = filter_low_signal_tokens(raw_tokens)
+        topics = synthesize_topics(filtered)
+        final_topics = deduplicate_topics(topics)
+        
+        logger.debug(
+            "Interest synthesis: %d raw → %d filtered → %d topics",
+            len(raw_tokens), len(filtered), len(final_topics)
+        )
+
         return (
-            sorted(professional),
+            final_topics,  # Synthesized high-level topics instead of raw tokens
             sorted(personal),
             sorted(pain_points),
         )
@@ -194,6 +214,37 @@ class PersonaSynthesizer:
             elif plat == "github":
                 skills.extend(data.get("tech_stack", []))
         return skills
+    
+    def _extract_identity_fallback(self, profile: CleanedProfile) -> tuple:
+        """Extract role/company from LinkedIn text if not already present."""
+        # If already have both, no fallback needed
+        if profile.role and profile.company:
+            return profile.role, profile.company
+        
+        # Try to extract from LinkedIn text
+        linkedin_text = ""
+        linkedin_data = profile.raw_platform_data.get("linkedin", {})
+        if linkedin_data:
+            # Try headline first
+            linkedin_text = linkedin_data.get("headline", "")
+            if not linkedin_text:
+                # Try about section
+                linkedin_text = linkedin_data.get("about", "")
+        
+        # Also check manual LinkedIn input
+        manual_linkedin = profile.raw_platform_data.get("linkedin_manual", {})
+        if not linkedin_text and manual_linkedin:
+            linkedin_text = manual_linkedin.get("raw_text", "")
+        
+        if linkedin_text:
+            role, company = extract_identity(linkedin_text)
+            logger.debug(
+                "Identity extraction fallback: role=%s, company=%s", 
+                role, company
+            )
+            return role, company
+        
+        return None, None
 
     # ─── Engagement Extraction ──────────────────────────────────────────
 

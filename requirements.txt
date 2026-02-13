@@ -1,14 +1,18 @@
 playwright>=1.40
 spacy>=3.7
+# Direct link for spaCy model to ensure it's installed with requirements
+https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.7.1/en_core_web_sm-3.7.1-py3-none-any.whl
 nltk>=3.8
 beautifulsoup4>=4.12
 requests>=2.31
 aiohttp>=3.9
 lxml>=4.9
 pytest>=7.4
+pytest-asyncio>=0.23.0
 
 # ── Pipeline v2 dependencies ──
 pydantic>=2.0
 chromadb>=0.4.0
 sentence-transformers>=2.2
 ftfy>=6.0
+python-dotenv>=1.0.0

@@ -1,0 +1,305 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: #050505;
+  --color-foreground: #ffffff;
+  --color-primary: #ffffff;
+  --color-secondary: #737373;
+  --color-accent: #E0F2FE;
+  --color-muted: #0F0F0F;
+  --color-card: #080808;
+  --color-border: rgba(255, 255, 255, 0.1);
+
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-weight: 450;
+    background: #050505;
+    color: #ffffff;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Make mono text slightly bolder for readability on dark bg */
+  .font-mono {
+    font-weight: 500;
+  }
+
+  /* Precision ring cursor for interactive elements */
+  a,
+  button,
+  [role="button"],
+  input,
+  textarea,
+  select,
+  label {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background: rgba(255, 255, 255, 0.15);
+    color: #fff;
+  }
+
+  ::-webkit-scrollbar {
+    width: 3px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 2px;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+@layer utilities {
+
+  /* ── Glass Surface ────────────────────────────────────── */
+  .glass {
+    background: rgba(255, 255, 255, 0.02);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 0.5px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .glass-card {
+    background: rgba(255, 255, 255, 0.015);
+    backdrop-filter: blur(12px);
+    border: 0.5px solid rgba(255, 255, 255, 0.06);
+  }
+
+  /* ── Reticle Crosshairs + Bracket Borders ──────────────── */
+  .reticle {
+    position: relative;
+  }
+
+  .reticle::before,
+  .reticle::after {
+    position: absolute;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 9px;
+    color: rgba(255, 255, 255, 0.12);
+    pointer-events: none;
+    line-height: 1;
+  }
+
+  .reticle::before {
+    content: "+";
+    top: 6px;
+    left: 8px;
+  }
+
+  .reticle::after {
+    content: "+";
+    bottom: 6px;
+    right: 8px;
+  }
+
+  /* Bracket border — only corners visible */
+  .bracket-border {
+    position: relative;
+  }
+
+  .bracket-border::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 20px;
+    height: 20px;
+    border-top: 0.5px solid rgba(255, 255, 255, 0.12);
+    border-left: 0.5px solid rgba(255, 255, 255, 0.12);
+    pointer-events: none;
+  }
+
+  .bracket-border::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 20px;
+    height: 20px;
+    border-bottom: 0.5px solid rgba(255, 255, 255, 0.12);
+    border-right: 0.5px solid rgba(255, 255, 255, 0.12);
+    pointer-events: none;
+  }
+
+  /* ── HUD Labels ───────────────────────────────────────── */
+  .label-hud {
+    font-size: 9px;
+    font-family: "JetBrains Mono", monospace;
+    text-transform: uppercase;
+    letter-spacing: 0.3em;
+    color: #737373;
+  }
+
+  .value-hud {
+    font-size: 14px;
+    font-family: "JetBrains Mono", monospace;
+    color: #ffffff;
+  }
+
+  /* ── Buttons ──────────────────────────────────────────── */
+  .btn-primary {
+    background: #ffffff;
+    color: #050505;
+    font-weight: 600;
+    border: none;
+  }
+
+  .btn-primary:hover {
+    opacity: 0.9;
+  }
+
+  .btn-outline {
+    background: transparent;
+    border: 0.5px solid rgba(255, 255, 255, 0.15);
+    color: #ffffff;
+  }
+
+  .btn-outline:hover {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 255, 255, 0.25);
+  }
+
+  .btn-ghost {
+    background: transparent;
+    border: none;
+    color: #737373;
+  }
+
+  .btn-ghost:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  /* ── Inputs ───────────────────────────────────────────── */
+  .input-void {
+    background: rgba(255, 255, 255, 0.03);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 0.5px solid rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+  }
+
+  .input-void:focus {
+    border-color: rgba(255, 255, 255, 0.2);
+    outline: none;
+  }
+
+  .input-void::placeholder {
+    color: #404040;
+  }
+
+  /* ── Status Indicators ────────────────────────────────── */
+  .status-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+  }
+
+  .status-online {
+    background: #34d399;
+    box-shadow: 0 0 6px rgba(52, 211, 153, 0.5);
+  }
+
+  .status-offline {
+    background: #f87171;
+    box-shadow: 0 0 6px rgba(248, 113, 113, 0.5);
+  }
+
+  .status-pulse {
+    animation: statusPulse 2s ease-in-out infinite;
+  }
+
+  @keyframes statusPulse {
+
+    0%,
+    100% {
+      opacity: 1;
+    }
+
+    50% {
+      opacity: 0.3;
+    }
+  }
+
+  /* ── Grid Background ───────────────────────────────────── */
+  .bg-grid {
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.015) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+    background-size: 60px 60px;
+  }
+
+  /* ── Dividers ──────────────────────────────────────────── */
+  .divider {
+    height: 0.5px;
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  /* ── Orbit ────────────────────────────────────────────── */
+  .orbit {
+    animation: orbit 25s linear infinite;
+  }
+
+  @keyframes orbit {
+    from {
+      transform: rotate(0deg);
+    }
+
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  /* ── Typewriter cursor blink ────────────────────────────── */
+  @keyframes cursorBlink {
+
+    0%,
+    100% {
+      opacity: 1;
+    }
+
+    50% {
+      opacity: 0;
+    }
+  }
+
+  /* ── Slow pulse for telemetry dots ─────────────────────── */
+  .animate-pulse-slow {
+    animation: pulseSlow 2.5s ease-in-out infinite;
+  }
+
+  @keyframes pulseSlow {
+
+    0%,
+    100% {
+      opacity: 1;
+    }
+
+    50% {
+      opacity: 0.3;
+    }
+  }
+}

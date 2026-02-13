@@ -1,0 +1,407 @@
+"""
+Stage 3 — Persona Synthesis Layer.
+
+Fuses CleanedProfile + LinguisticSignature into a production-ready
+PersonaProfile with inferred seniority, industry, communication
+preferences, outreach hooks, and a tone-mirroring guide for
+downstream LLM consumption.
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime
+from typing import Any, Dict, List, Set
+
+from pipeline.config import PIPELINE_VERSION, SOURCE_PRIORITY
+from pipeline.schemas import (
+    BrevityPreference,
+    CleanedProfile,
+    CommunicationPreferences,
+    IntensityLevel,
+    LinguisticSignature,
+    PersonaProfile,
+    ToneClassification,
+)
+
+logger = logging.getLogger(__name__)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# PUBLIC API
+# ═══════════════════════════════════════════════════════════════════════════════
+
+class PersonaSynthesizer:
+    """Assemble a PersonaProfile from cleaned data + linguistic signature."""
+
+    def synthesize(
+        self,
+        profile: CleanedProfile,
+        signature: LinguisticSignature,
+    ) -> PersonaProfile:
+        """
+        Main synthesis entry point.
+
+        Parameters
+        ----------
+        profile   : CleanedProfile (Stage 1 output)
+        signature : LinguisticSignature (Stage 2 output)
+
+        Returns
+        -------
+        PersonaProfile  (validated Pydantic model)
+        """
+        # ── Inferred fields ──────────────────────────────────────────────
+        seniority = _infer_seniority(profile.role)
+        industry = _infer_industry(
+            skills=self._extract_skills(profile),
+            jargon=signature.technical_jargon,
+            company=profile.company,
+        )
+
+        # ── Communication preferences ────────────────────────────────────
+        comm = self._build_communication_prefs(signature, profile)
+
+        # ── Interests & pain points ──────────────────────────────────────
+        prof_interests, personal_interests, pain_points = self._extract_interests(profile, signature)
+
+        # ── Engagement signals ───────────────────────────────────────────
+        preferred_platforms, activity_level, response_patterns = (
+            self._extract_engagement(profile)
+        )
+
+        # ── Outreach hooks ───────────────────────────────────────────────
+        hooks = self._build_outreach_hooks(
+            profile, signature, prof_interests, pain_points,
+        )
+
+        # ── Tone mirroring guide ─────────────────────────────────────────
+        mirror_guide = self._build_tone_guide(signature, comm)
+
+        return PersonaProfile(
+            # Identity
+            name=profile.name or "Unknown",
+            role=profile.role,
+            company=profile.company,
+            seniority=seniority,
+            industry=industry,
+            location=profile.location,
+            # Handles
+            linkedin_url=profile.linkedin_url,
+            twitter_handle=profile.twitter_handle,
+            github_username=profile.github_username,
+            # Communication
+            communication=comm,
+            # Interests
+            professional_interests=prof_interests[:15],
+            personal_interests=personal_interests[:10],
+            pain_points=pain_points[:10],
+            technical_jargon=signature.technical_jargon[:15],
+            # Engagement
+            preferred_platforms=preferred_platforms,
+            activity_level=activity_level,
+            response_patterns=response_patterns,
+            # Outreach
+            outreach_hooks=hooks[:8],
+            tone_mirroring_guide=mirror_guide,
+            # Metadata
+            platforms_scraped=profile.platforms_present,
+            corpus_char_count=profile.total_chars,
+            is_mock=profile.is_mock,
+            generated_at=datetime.utcnow(),
+            pipeline_version=PIPELINE_VERSION,
+        )
+
+    # ─── Communication Preferences ──────────────────────────────────────
+
+    def _build_communication_prefs(
+        self, sig: LinguisticSignature, profile: CleanedProfile,
+    ) -> CommunicationPreferences:
+        """Build channel-aware communication DNA."""
+        channel_tones = _suggest_channel_tones(sig.tone, sig.emoji.style, sig.slang.style)
+
+        return CommunicationPreferences(
+            tone=sig.tone,
+            formality_score=sig.formality_score,
+            emoji_style=sig.emoji.style,
+            slang_style=sig.slang.style,
+            brevity_preference=sig.verbosity.brevity_preference,
+            avg_sentence_length=sig.avg_sentence_length,
+            language_hints=profile.language_hint,
+            hinglish_detected=sig.hinglish.detected,
+            preferred_channel_tones=channel_tones,
+        )
+
+    # ─── Interest Extraction ────────────────────────────────────────────
+
+    def _extract_interests(
+        self,
+        profile: CleanedProfile,
+        signature: LinguisticSignature,
+    ) -> tuple:
+        """Extract professional / personal interests and pain points."""
+        professional: Set[str] = set()
+        personal: Set[str] = set()
+        pain_points: Set[str] = set()
+
+        for platform, data in profile.raw_platform_data.items():
+            if platform == "github":
+                for tech in data.get("tech_stack", []):
+                    professional.add(tech)
+                for repo in data.get("top_repos", [])[:5]:
+                    for topic in repo.get("topics", []):
+                        professional.add(topic)
+
+            elif platform == "twitter":
+                analysis = data.get("analysis", {})
+                for tag in analysis.get("top_hashtags", []):
+                    professional.add(tag)
+                for tweet in data.get("tweets", []):
+                    text = tweet.get("text", "").lower()
+                    _PAIN_KW = [
+                        "struggle", "problem", "issue", "frustrated",
+                        "annoying", "wish", "need", "looking for",
+                        "anyone know", "help",
+                    ]
+                    if any(kw in text for kw in _PAIN_KW):
+                        pain_points.add(text[:80].strip())
+
+            elif platform == "linkedin":
+                for skill in data.get("skills", []):
+                    professional.add(skill)
+
+            elif platform == "company":
+                signals = data.get("signals", {})
+                for indicator in signals.get("growth_indicators", []):
+                    pain_points.add(indicator)
+
+        # Technical jargon → professional
+        for term in signature.technical_jargon:
+            professional.add(term)
+
+        return (
+            sorted(professional),
+            sorted(personal),
+            sorted(pain_points),
+        )
+
+    def _extract_skills(self, profile: CleanedProfile) -> List[str]:
+        """Pull skill keywords from available data."""
+        skills: List[str] = []
+        for plat, data in profile.raw_platform_data.items():
+            if plat == "linkedin":
+                skills.extend(data.get("skills", []))
+            elif plat == "github":
+                skills.extend(data.get("tech_stack", []))
+        return skills
+
+    # ─── Engagement Extraction ──────────────────────────────────────────
+
+    def _extract_engagement(
+        self, profile: CleanedProfile,
+    ) -> tuple:
+        """Derive platform activity signals."""
+        activity: Dict[str, str] = {}
+        response_patterns: List[str] = []
+
+        for platform, data in profile.raw_platform_data.items():
+            if platform == "twitter":
+                analysis = data.get("analysis", {})
+                tc = analysis.get("tweet_count", 0)
+                level = "high" if tc > 10 else "moderate" if tc > 3 else "low"
+                activity["twitter"] = level
+                if analysis.get("reply_ratio", 0) > 0.3:
+                    response_patterns.append("Active in Twitter conversations")
+
+            elif platform == "linkedin":
+                pc = data.get("engagement", {}).get("post_count", 0)
+                activity["linkedin"] = (
+                    "high" if pc > 5 else "moderate" if pc > 0 else "low"
+                )
+
+            elif platform == "github":
+                eng = data.get("open_source_engagement", {})
+                activity["github"] = eng.get("tier", "unknown")
+                if eng.get("score", 0) > 50:
+                    response_patterns.append(
+                        "Active OSS contributor — technical conversations welcome"
+                    )
+
+        # Rank by activity level
+        _level_rank = {"high": 3, "active": 3, "elite": 4, "moderate": 2, "casual": 1, "low": 0, "unknown": 0}
+        ranked = sorted(
+            activity.items(),
+            key=lambda x: _level_rank.get(x[1], 0),
+            reverse=True,
+        )
+        preferred = [p for p, _ in ranked]
+
+        if not response_patterns:
+            response_patterns = ["Insufficient data for pattern detection"]
+
+        return preferred, activity, response_patterns
+
+    # ─── Outreach Hooks ─────────────────────────────────────────────────
+
+    def _build_outreach_hooks(
+        self,
+        profile: CleanedProfile,
+        sig: LinguisticSignature,
+        interests: List[str],
+        pain_points: List[str],
+    ) -> List[str]:
+        """Generate verified conversation starters for downstream LLM."""
+        hooks: List[str] = []
+
+        # Hooks from professional interests
+        if interests:
+            hooks.append(f"Discuss shared interest in {interests[0]}")
+        if len(interests) > 2:
+            hooks.append(
+                f"Mention their focus on {interests[1]} and {interests[2]}"
+            )
+
+        # Hooks from pain points
+        if pain_points:
+            hooks.append(f"Address their concern: '{pain_points[0][:60]}'")
+
+        # Hooks from technical jargon
+        if sig.technical_jargon:
+            hooks.append(
+                f"Reference their expertise in {sig.technical_jargon[0]}"
+            )
+
+        # Hooks from role/company
+        if profile.role and profile.company:
+            hooks.append(
+                f"Acknowledge their role as {profile.role} at {profile.company}"
+            )
+        elif profile.role:
+            hooks.append(f"Reference their position: {profile.role}")
+
+        return hooks
+
+    # ─── Tone Mirroring Guide ───────────────────────────────────────────
+
+    def _build_tone_guide(
+        self, sig: LinguisticSignature, comm: CommunicationPreferences,
+    ) -> str:
+        """
+        Generate a natural-language instruction for LLM tone matching.
+
+        This is the key bridge between persona analysis and message generation.
+        """
+        parts: List[str] = []
+
+        # Core tone
+        tone_desc = {
+            ToneClassification.FORMAL: "formal and professional, avoiding colloquialisms",
+            ToneClassification.PROFESSIONAL: "professional but approachable",
+            ToneClassification.CASUAL: "casual and conversational, like texting a friend",
+            ToneClassification.MIXED: "semi-formal with occasional casual touches",
+        }
+        parts.append(f"Write in a {tone_desc.get(sig.tone, 'professional')} tone.")
+
+        # Sentence length
+        if sig.avg_sentence_length > 20:
+            parts.append("Use longer, detailed sentences.")
+        elif sig.avg_sentence_length < 10:
+            parts.append("Keep sentences short and punchy.")
+
+        # Emoji guidance
+        if sig.emoji.style == IntensityLevel.HEAVY:
+            parts.append("Use emojis liberally — they resonate with this person.")
+        elif sig.emoji.style == IntensityLevel.MODERATE:
+            parts.append("Include 1–2 relevant emojis to match their style.")
+        else:
+            parts.append("Avoid emojis; this person doesn't use them.")
+
+        # Slang guidance
+        if sig.slang.style in (IntensityLevel.HEAVY, IntensityLevel.MODERATE):
+            parts.append("Use casual internet slang where natural (e.g. 'tbh', 'ngl').")
+        else:
+            parts.append("Avoid slang and abbreviations.")
+
+        # Hinglish guidance
+        if sig.hinglish.detected and sig.hinglish.confidence > 0.5:
+            parts.append("This person uses Hinglish — mixing Hindi and English is appropriate.")
+
+        # Verbosity
+        if comm.brevity_preference == BrevityPreference.CONCISE:
+            parts.append("Keep the message very concise — 2–3 sentences max.")
+        elif comm.brevity_preference == BrevityPreference.VERBOSE:
+            parts.append("A longer, detailed message is acceptable.")
+
+        return " ".join(parts)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# PRIVATE HELPERS
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def _infer_seniority(role: str) -> str:
+    """Rule-based seniority inference from role string."""
+    if not role:
+        return "Professional"
+    r = role.lower()
+    if any(w in r for w in ["ceo", "cto", "cfo", "coo", "vp", "president", "founder", "co-founder", "director", "partner", "head of"]):
+        return "Executive"
+    if any(w in r for w in ["senior", "sr.", "sr ", "lead", "principal", "staff", "architect", "manager"]):
+        return "Senior"
+    if any(w in r for w in ["junior", "jr.", "jr ", "intern", "trainee", "associate", "entry"]):
+        return "Junior"
+    if any(w in r for w in ["student", "undergraduate", "postgrad", "phd", "researcher"]):
+        return "Student"
+    return "Professional"
+
+
+def _infer_industry(
+    skills: List[str], jargon: List[str], company: str,
+) -> str:
+    """
+    Infer industry from skill/jargon overlap with known tech domains.
+    """
+    from pipeline.linguistic_engine import _TECH_DOMAINS
+
+    domain_scores: Dict[str, int] = {}
+    all_terms = set(s.lower() for s in skills) | set(j.lower() for j in jargon)
+
+    for domain, terms in _TECH_DOMAINS.items():
+        overlap = len(all_terms & terms)
+        if overlap > 0:
+            domain_scores[domain] = overlap
+
+    if not domain_scores:
+        return "general"
+
+    return max(domain_scores, key=domain_scores.get)
+
+
+def _suggest_channel_tones(
+    base_tone: ToneClassification,
+    emoji_style: IntensityLevel,
+    slang_style: IntensityLevel,
+) -> Dict[str, str]:
+    """
+    Map each outreach channel to a suggested tone based on persona.
+
+    Channels like WhatsApp/Instagram skew casual;
+    Email/LinkedIn skew formal; SMS is always constrained.
+    """
+    base = base_tone.value
+
+    # Channel-specific overrides
+    channel_map: Dict[str, str] = {
+        "email": base if base != "casual" else "professional",
+        "linkedin_dm": "professional" if base == "casual" else base,
+        "whatsapp": "casual" if base in ("casual", "mixed") else "professional",
+        "sms": "concise-" + ("casual" if base in ("casual", "mixed") else "professional"),
+        "instagram_dm": "casual" if base in ("casual", "mixed") else "mixed",
+    }
+
+    # If person uses emojis, nudge WhatsApp/Instagram toward casual
+    if emoji_style in (IntensityLevel.HEAVY, IntensityLevel.MODERATE):
+        channel_map["whatsapp"] = "casual"
+        channel_map["instagram_dm"] = "casual"
+
+    return channel_map

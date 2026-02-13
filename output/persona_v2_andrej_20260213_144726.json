@@ -1,0 +1,71 @@
+{
+  "name": "Andrej Karpathy",
+  "role": "",
+  "company": "",
+  "seniority": "Professional",
+  "industry": "data_science",
+  "location": "Stanford",
+  "linkedin_url": "",
+  "twitter_handle": "karpathy",
+  "github_username": "karpathy",
+  "communication": {
+    "tone": "formal",
+    "formality_score": 73.3,
+    "emoji_style": "minimal",
+    "slang_style": "minimal",
+    "brevity_preference": "moderate",
+    "avg_sentence_length": 22.8,
+    "language_hints": "en",
+    "hinglish_detected": false,
+    "preferred_channel_tones": {
+      "email": "formal",
+      "linkedin_dm": "formal",
+      "whatsapp": "professional",
+      "sms": "concise-professional",
+      "instagram_dm": "mixed"
+    }
+  },
+  "professional_interests": [
+    "C",
+    "Cuda",
+    "HTML",
+    "Jupyter Notebook",
+    "Python",
+    "Rust",
+    "branch",
+    "dataset",
+    "training"
+  ],
+  "personal_interests": [],
+  "pain_points": [],
+  "technical_jargon": [
+    "training",
+    "dataset",
+    "branch"
+  ],
+  "preferred_platforms": [
+    "github",
+    "twitter"
+  ],
+  "activity_level": {
+    "github": "elite",
+    "twitter": "low"
+  },
+  "response_patterns": [
+    "Active OSS contributor — technical conversations welcome"
+  ],
+  "outreach_hooks": [
+    "Discuss shared interest in C",
+    "Mention their focus on Cuda and HTML",
+    "Reference their expertise in training"
+  ],
+  "tone_mirroring_guide": "Write in a formal and professional, avoiding colloquialisms tone. Use longer, detailed sentences. Avoid emojis; this person doesn't use them. Avoid slang and abbreviations.",
+  "platforms_scraped": [
+    "github",
+    "twitter"
+  ],
+  "corpus_char_count": 2814,
+  "is_mock": false,
+  "generated_at": "2026-02-13T14:47:04.048668",
+  "pipeline_version": "2.0"
+}

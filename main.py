@@ -31,6 +31,9 @@ from analysis.social_proof import mine_social_proof
 from synthesis.persona import synthesise_persona, store_persona
 from synthesis.outreach_engine import OutreachEngine
 
+# Enhanced Pipeline Import
+from pipeline.runner import run_enhanced_pipeline
+
 # ── Logging Setup ────────────────────────────────────────────────────────────
 
 # Handle Windows Unicode encoding issues for console output
@@ -183,6 +186,18 @@ async def run_pipeline(
         else:
             logger.warning("  Outreach generation failed: %s", outreach_result.get("error"))
 
+    # ── 6.5 Enhanced Persona Pipeline (V2) ──────────────────────────────
+    logger.info("Running enhanced pipeline (v2)...")
+    try:
+        enhanced_result = run_enhanced_pipeline(scrape_results, enable_chroma=True)
+        persona_v2 = enhanced_result["persona"]
+        stages_v2 = enhanced_result["stages"]
+        logger.info("  Enhanced pipeline complete (Seniority: %s)", persona_v2.seniority)
+    except Exception as e:
+        logger.error("  Enhanced pipeline failed: %s", e)
+        persona_v2 = None
+        stages_v2 = {"status": "error", "reason": str(e)}
+
     # ── 7. Store in SQLite ───────────────────────────────────────────────
     logger.info("Storing persona in database...")
     persona_id = store_persona(persona, scrape_results)
@@ -200,9 +215,18 @@ async def run_pipeline(
 
     logger.info("  Output saved: %s", output_file)
 
+    # Save V2 JSON if available
+    if persona_v2:
+        output_file_v2 = OUTPUT_DIR / f"persona_v2_{name_slug}_{timestamp}.json"
+        with open(output_file_v2, "w", encoding="utf-8") as f:
+            f.write(persona_v2.model_dump_json(indent=2))
+        logger.info("  Enhanced V2 Output saved: %s", output_file_v2)
+
     return {
         "persona": persona,
-        "outreach": outreach_result
+        "persona_v2": persona_v2,
+        "outreach": outreach_result,
+        "v2_stages": stages_v2
     }
 
 

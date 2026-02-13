@@ -16,3 +16,7 @@ chromadb>=0.4.0
 sentence-transformers>=2.2
 ftfy>=6.0
 python-dotenv>=1.0.0
+
+# ── LinkedIn OCR dependencies ──
+pytesseract>=0.3.10
+Pillow>=10.0

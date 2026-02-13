@@ -5,12 +5,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional, Dict, Any
 from main import run_pipeline
+from analysis.ocr_upload_router import router as ocr_router
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("xenia-api")
 
 app = FastAPI(title="Xenia Persona Intelligence API")
+app.include_router(ocr_router)
 
 # Add CORS middleware
 app.add_middleware(

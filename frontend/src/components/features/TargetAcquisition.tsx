@@ -3,13 +3,14 @@ import { motion, AnimatePresence, useMotionValue, useTransform } from "framer-mo
 import {
     ArrowRight, Linkedin, Twitter, Database, Gauge,
     Mail, MessageCircle, Phone, Instagram, Send, Copy, Check, RefreshCw,
-    ChevronUp, Github, Globe2, StickyNote, Crosshair, MessageSquareDashed, Languages
+    ChevronUp, Github, Globe2, StickyNote, Crosshair, MessageSquareDashed, Languages, ImagePlus
 } from "lucide-react"
 import { Globe } from "@/components/ui/globe"
 import { SplineScene } from "@/components/ui/spline-scene"
 import { MOTION } from "@/lib/motion-config"
 import { TypewriterText } from "@/components/ui/typewriter-text"
 import { SUBJECT_VARIANTS, CHANNEL_REPLY_SCORES } from "@/lib/dummy-data"
+import { LinkedInScreenshotUpload } from "@/components/features/LinkedInScreenshotUpload"
 
 // ── Config ─────────────────────────────────────────────
 const CHANNELS = [
@@ -764,7 +765,20 @@ export const TargetAcquisition = ({
                             />
                         </div>
 
-                        {/* Row 3: LinkedIn Manual Intelligence */}
+                        {/* Row 3: LinkedIn Screenshot Upload */}
+                        <div className="flex items-center gap-3">
+                            <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/[0.06]">
+                                <ImagePlus className="h-4 w-4 text-neutral-400" />
+                            </div>
+                            <div className="flex-1">
+                                <LinkedInScreenshotUpload
+                                    onTextExtracted={(text) => setSources(s => ({ ...s, notes: s.notes ? s.notes + "\n" + text : text }))}
+                                    disabled={stage !== "idle"}
+                                />
+                            </div>
+                        </div>
+
+                        {/* Row 4: LinkedIn Manual Intelligence + Execute */}
                         <div className="flex items-start gap-3">
                             <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/[0.06] mt-0.5">
                                 <StickyNote className="h-4 w-4 text-neutral-400" />

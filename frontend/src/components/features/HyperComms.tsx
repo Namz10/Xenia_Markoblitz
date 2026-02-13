@@ -13,9 +13,11 @@ const channels: { id: Channel; label: string; icon: React.ElementType }[] = [
     { id: "sms", label: "SMS", icon: Send },
 ];
 
-export const HyperComms = () => {
+export const HyperComms = ({ data }: { data?: any }) => {
     const [expanded, setExpanded] = useState<Channel | null>("email");
     const [copiedId, setCopiedId] = useState<string | null>(null);
+
+    const messages = data?.messages || GENERATED_MESSAGES
 
     const handleCopy = (id: string, content: string) => {
         navigator.clipboard.writeText(content);
@@ -28,7 +30,7 @@ export const HyperComms = () => {
             {channels.map((channel) => {
                 const Icon = channel.icon;
                 const isExpanded = expanded === channel.id;
-                const content = GENERATED_MESSAGES[channel.id];
+                const content = messages[channel.id]?.body || messages[channel.id] || "No variant generated for this channel.";
 
                 return (
                     <div key={channel.id}>

@@ -21,9 +21,9 @@ const JsonNode = ({ keyName, value, depth = 0, defaultOpen = false }: {
             <div className="flex items-baseline gap-2 py-0.5" style={{ paddingLeft: `${depth * 16}px` }}>
                 <span className="text-[11px] font-mono text-neutral-500">{keyName}:</span>
                 <span className={`text-[11px] font-mono ${typeof value === 'string' ? 'text-emerald-400/70' :
-                        typeof value === 'number' ? 'text-blue-400/70' :
-                            typeof value === 'boolean' ? 'text-amber-400/70' :
-                                'text-neutral-600'
+                    typeof value === 'number' ? 'text-blue-400/70' :
+                        typeof value === 'boolean' ? 'text-amber-400/70' :
+                            'text-neutral-600'
                     }`}>
                     {typeof value === 'string' ? `"${value}"` : String(value)}
                 </span>
@@ -70,8 +70,10 @@ const JsonNode = ({ keyName, value, depth = 0, defaultOpen = false }: {
     )
 }
 
-export const ScrapedDataViewer = () => {
+export const ScrapedDataViewer = ({ data }: { data?: any }) => {
     const [viewMode, setViewMode] = useState<'tree' | 'raw'>('tree')
+
+    const displayData = data || SCRAPED_DATA
 
     return (
         <motion.div
@@ -137,7 +139,7 @@ export const ScrapedDataViewer = () => {
             >
                 {viewMode === 'tree' ? (
                     <div className="p-4 max-h-[400px] overflow-y-auto no-scrollbar">
-                        {Object.entries(SCRAPED_DATA).map(([key, value]) => (
+                        {Object.entries(displayData).map(([key, value]) => (
                             <JsonNode
                                 key={key}
                                 keyName={key}
@@ -149,7 +151,7 @@ export const ScrapedDataViewer = () => {
                 ) : (
                     <div className="p-4 max-h-[400px] overflow-y-auto no-scrollbar">
                         <pre className="text-[10px] font-mono text-neutral-500 leading-relaxed whitespace-pre-wrap break-words">
-                            {JSON.stringify(SCRAPED_DATA, null, 2)}
+                            {JSON.stringify(displayData, null, 2)}
                         </pre>
                     </div>
                 )}

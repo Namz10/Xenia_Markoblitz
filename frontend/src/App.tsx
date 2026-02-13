@@ -13,6 +13,9 @@ function App() {
   const [activeTab, setActiveTab] = useState("target")
   const [scanComplete, setScanComplete] = useState(false)
   const [targetState, setTargetState] = useState({ url: '', stage: 'idle' as 'idle' | 'generating' | 'results' })
+  const [personaData, setPersonaData] = useState<any>(null)
+  const [outreachData, setOutreachData] = useState<any>(null)
+  const [scrapedData, setScrapedData] = useState<any>(null)
 
   return (
     <div className="min-h-screen font-sans bg-[#050505] relative">
@@ -39,6 +42,13 @@ function App() {
                   stage={targetState.stage}
                   onUrlChange={(url) => setTargetState(prev => ({ ...prev, url }))}
                   onStageChange={(stage) => setTargetState(prev => ({ ...prev, stage }))}
+                  onDataReceived={(data) => {
+                    setPersonaData(data.persona || data)
+                    setOutreachData(data.outreach)
+                    setScrapedData(data.persona?.metadata?.platform_sources) // Or use a flattened scrape result
+                      // For visualization, we can use the whole data object
+                      ; (window as any)._lastPersonaData = data
+                  }}
                 />
 
                 {scanComplete && (
@@ -55,7 +65,7 @@ function App() {
                       </span>
                       <div className="h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
                     </div>
-                    <PersonaHUD />
+                    <PersonaHUD data={personaData} />
 
                     <div className="flex items-center gap-6">
                       <div className="h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
@@ -64,7 +74,7 @@ function App() {
                       </span>
                       <div className="h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
                     </div>
-                    <ScrapedDataViewer />
+                    <ScrapedDataViewer data={personaData} />
 
                     <div className="flex items-center gap-6">
                       <div className="h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
@@ -73,7 +83,7 @@ function App() {
                       </span>
                       <div className="h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent" />
                     </div>
-                    <HyperComms />
+                    <HyperComms data={outreachData} />
                   </motion.div>
                 )}
               </div>
@@ -95,7 +105,7 @@ function App() {
               </div>
               <div className="max-w-5xl mx-auto space-y-8 relative z-10 pt-[8vh]">
                 <span className="text-[10px] font-mono tracking-[0.2em] text-neutral-500 uppercase">Generated outreach variants ready to deploy</span>
-                <HyperComms />
+                <HyperComms data={outreachData} />
               </div>
             </motion.div>
           )}

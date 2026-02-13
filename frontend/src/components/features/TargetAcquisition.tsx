@@ -21,8 +21,9 @@ const CHANNELS = [
 ]
 
 const DATA_SOURCES = [
-    { icon: Linkedin, label: "LINKEDIN", status: "ACTIVE", signal: 3 },
-    { icon: Twitter, label: "TWITTER/X", status: "ACTIVE", signal: 2 },
+    { icon: Github, label: "GITHUB", status: "ACTIVE", signal: 3 },
+    { icon: Linkedin, label: "LINKEDIN", status: "ACTIVE", signal: 2 },
+    { icon: Twitter, label: "TWITTER/X", status: "ACTIVE", signal: 1 },
     { icon: Database, label: "KNOWLEDGE", status: "47 REC", signal: 3 },
 ]
 
@@ -123,13 +124,15 @@ export const TargetAcquisition = ({
     url,
     stage,
     onUrlChange,
-    onStageChange
+    onStageChange,
+    onDataReceived
 }: {
     onScanComplete: () => void
     url: string
     stage: "idle" | "generating" | "results"
     onUrlChange: (url: string) => void
     onStageChange: (stage: "idle" | "generating" | "results") => void
+    onDataReceived: (data: any) => void
 }) => {
     const [activeChannel, setActiveChannel] = useState("email")
     const [copied, setCopied] = useState(false)
@@ -172,29 +175,64 @@ export const TargetAcquisition = ({
             `radial-gradient(600px circle at ${(x as number) * 100}% ${(y as number) * 100}%, rgba(255,255,255,0.025), transparent 55%)`
     )
 
-    const placeholderText = useTypewriter("Enter a LinkedIn URL, email, or company name...", 30, stage === "idle")
+    const placeholderText = useTypewriter("GitHub username (e.g. torvalds)...", 30, stage === "idle")
 
-    const handleGenerate = () => {
+    const handleGenerate = async () => {
         if (!url || stage !== "idle") return
         onStageChange("generating")
-        setTimeout(() => {
+
+        try {
+            const response = await fetch("http://localhost:8000/generate", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    github_username: url, // Primary input is now GitHub
+                    linkedin_url: sources.notes.startsWith("http") ? sources.notes : sources.instagram, // Heuristic or reuse
+                    twitter_handle: sources.twitter,
+                    company_name: sources.company,
+                    linkedin_text: sources.notes,
+                    pitch: missionBrief,
+                    language: language,
+                    tone_override: toneOverride,
+                    generate_outreach: true
+                }),
+            })
+
+            if (!response.ok) {
+                const errorData = await response.json()
+                throw new Error(errorData.detail || "Failed to generate persona")
+            }
+
+            const data = await response.json()
+            onDataReceived(data)
             onStageChange("results")
             onScanComplete()
-        }, 3000)
+        } catch (error) {
+            console.error("Error generating persona:", error)
+            onStageChange("idle")
+            alert(`Analysis failed: ${error instanceof Error ? error.message : "Unknown error"}`)
+        }
     }
 
+    // Use actual data if available, fallback to dummy for visuals where needed
+    const dataReceived = (window as any)._lastPersonaData
+    const currentMessage = dataReceived?.outreach?.messages?.[activeChannel] || GENERATED_MESSAGES[activeChannel]
+
     const handleCopy = () => {
-        navigator.clipboard.writeText(GENERATED_MESSAGES[activeChannel].body)
-        setCopied(true)
-        setTimeout(() => setCopied(false), 2000)
+        const body = currentMessage?.body || currentMessage
+        if (body) {
+            navigator.clipboard.writeText(body)
+            setCopied(true)
+            setTimeout(() => setCopied(false), 2000)
+        }
     }
 
     const handleBack = () => {
         onStageChange("idle")
         onUrlChange("")
     }
-
-    const currentMessage = GENERATED_MESSAGES[activeChannel]
 
     return (
         <div
@@ -611,7 +649,7 @@ export const TargetAcquisition = ({
                                         <textarea
                                             value={sources.notes}
                                             onChange={(e) => setSources(s => ({ ...s, notes: e.target.value }))}
-                                            placeholder="Manual notes about the prospect..."
+                                            placeholder="Manual LinkedIn profile text (paste here)..."
                                             disabled={stage !== "idle"}
                                             rows={2}
                                             className="flex-1 bg-transparent text-[13px] font-mono text-white placeholder:text-neutral-600 focus:outline-none resize-none disabled:opacity-40 min-w-0"
@@ -678,45 +716,84 @@ export const TargetAcquisition = ({
                         )}
                     </AnimatePresence>
 
-                    {/* ── Primary Input Row ── */}
+                    {/* ── Primary Input Row (GitHub & Mission & Paste) ── */}
                     <div className="px-5 pt-4 pb-1 flex items-center justify-between">
-                        <span className="text-[10px] font-mono tracking-[0.25em] text-neutral-400 uppercase">Target Acquisition</span>
+                        <span className="text-[10px] font-mono tracking-[0.25em] text-neutral-400 uppercase">Input Terminal</span>
                         <button
                             onClick={() => setExpanded(!expanded)}
                             disabled={stage !== "idle"}
                             className="flex items-center gap-1.5 text-[9px] font-mono tracking-[0.15em] text-neutral-500 hover:text-neutral-300 uppercase disabled:opacity-30 disabled:cursor-not-allowed"
                             style={{ transition: 'color 0.2s' }}
                         >
-                            {expanded ? 'LESS' : '+ MORE INTEL'}
+                            {expanded ? 'LESS' : '+ MORE SOURCES (LINKEDIN/X)'}
                             <motion.div animate={{ rotate: expanded ? 180 : 0 }} transition={{ duration: 0.3 }}>
                                 <ChevronUp className="h-3 w-3" />
                             </motion.div>
                         </button>
                     </div>
-                    <div className="flex items-center gap-3 px-5 pb-4">
-                        <input
-                            type="text"
-                            value={url}
-                            onChange={(e) => onUrlChange(e.target.value)}
-                            onKeyDown={(e) => e.key === "Enter" && handleGenerate()}
-                            placeholder={placeholderText}
-                            disabled={stage !== "idle"}
-                            className="flex-1 bg-transparent text-[14px] font-mono text-white placeholder:text-neutral-600 focus:outline-none disabled:opacity-40"
-                        />
-                        <motion.button
-                            onClick={handleGenerate}
-                            disabled={stage !== "idle" || !url}
-                            whileHover={{ scale: 1.04 }}
-                            whileTap={{ scale: 0.97 }}
-                            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-[#050505] text-[10px] font-mono font-semibold uppercase tracking-[0.15em] disabled:opacity-10 disabled:cursor-not-allowed shrink-0"
-                            style={{ backfaceVisibility: 'hidden', WebkitFontSmoothing: 'antialiased' }}
-                        >
-                            {stage === "generating" ? (
-                                <ScrambleText text="PROCESSING..." className="text-[10px]" />
-                            ) : (
-                                <>EXECUTE <ArrowRight className="h-3.5 w-3.5" /></>
-                            )}
-                        </motion.button>
+
+                    <div className="px-5 space-y-4 pb-4">
+                        {/* Row 1: GitHub Username (Primary) */}
+                        <div className="flex items-center gap-3">
+                            <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/[0.06]">
+                                <Github className="h-4 w-4 text-neutral-400" />
+                            </div>
+                            <input
+                                type="text"
+                                value={url}
+                                onChange={(e) => onUrlChange(e.target.value)}
+                                onKeyDown={(e) => e.key === "Enter" && handleGenerate()}
+                                placeholder={placeholderText}
+                                disabled={stage !== "idle"}
+                                className="flex-1 bg-transparent text-[14px] font-mono text-white placeholder:text-neutral-600 focus:outline-none disabled:opacity-40"
+                            />
+                        </div>
+
+                        {/* Row 2: Mission Brief (CTA) */}
+                        <div className="flex items-start gap-3">
+                            <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/[0.06] mt-0.5">
+                                <Crosshair className="h-4 w-4 text-neutral-400" />
+                            </div>
+                            <textarea
+                                value={missionBrief}
+                                onChange={(e) => setMissionBrief(e.target.value)}
+                                placeholder="Core Mission Brief / Call to Action..."
+                                disabled={stage !== "idle"}
+                                rows={2}
+                                className="flex-1 bg-transparent text-[13px] font-mono text-white placeholder:text-neutral-600 focus:outline-none resize-none disabled:opacity-40"
+                            />
+                        </div>
+
+                        {/* Row 3: LinkedIn Manual Intelligence */}
+                        <div className="flex items-start gap-3">
+                            <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/[0.06] mt-0.5">
+                                <StickyNote className="h-4 w-4 text-neutral-400" />
+                            </div>
+                            <div className="flex-1 flex items-center gap-3">
+                                <textarea
+                                    value={sources.notes}
+                                    onChange={(e) => setSources(s => ({ ...s, notes: e.target.value }))}
+                                    placeholder="Paste LinkedIn Profile Data / Manual Intel..."
+                                    disabled={stage !== "idle"}
+                                    rows={2}
+                                    className="flex-1 bg-transparent text-[13px] font-mono text-white placeholder:text-neutral-600 focus:outline-none resize-none disabled:opacity-40"
+                                />
+                                <motion.button
+                                    onClick={handleGenerate}
+                                    disabled={stage !== "idle" || !url}
+                                    whileHover={{ scale: 1.04 }}
+                                    whileTap={{ scale: 0.97 }}
+                                    className="flex items-center gap-2 px-6 py-3 rounded-xl bg-white text-[#050505] text-[10px] font-mono font-semibold uppercase tracking-[0.15em] disabled:opacity-10 disabled:cursor-not-allowed shrink-0 shadow-[0_0_20px_rgba(255,255,255,0.1)]"
+                                    style={{ backfaceVisibility: 'hidden', WebkitFontSmoothing: 'antialiased' }}
+                                >
+                                    {stage === "generating" ? (
+                                        <ScrambleText text="PROCESSING..." className="text-[10px]" />
+                                    ) : (
+                                        <>EXECUTE <ArrowRight className="h-3.5 w-3.5" /></>
+                                    )}
+                                </motion.button>
+                            </div>
+                        </div>
                     </div>
                 </motion.div>
 

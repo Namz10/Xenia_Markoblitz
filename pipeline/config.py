@@ -14,6 +14,7 @@ CHROMA_PERSIST_DIR = str(DATA_DIR / "chroma_db")
 # ─── Source Priority (Twitter > GitHub > LinkedIn) ────────────────────────────
 # Higher number = higher trust for identity fields
 SOURCE_PRIORITY = {
+    "linkedin_manual": 4, # Highest trust (User provided)
     "twitter":  3,
     "github":   2,
     "linkedin": 1,

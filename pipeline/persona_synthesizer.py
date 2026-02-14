@@ -47,47 +47,65 @@ class PersonaSynthesizer:
     ) -> PersonaProfile:
         """
         Main synthesis entry point.
-
-        Parameters
-        ----------
-        profile   : CleanedProfile (Stage 1 output)
-        signature : LinguisticSignature (Stage 2 output)
-
-        Returns
-        -------
-        PersonaProfile  (validated Pydantic model)
         """
+        logger.info("[PERSONA INPUT]")
+        logger.info(profile)
         # ── Extract identity from LinkedIn text (if role/company missing) ───
-        role, company = self._extract_identity_fallback(profile)
+        role, company = self._safe_call("_extract_identity_fallback", (profile.role, profile.company), profile)
         
+        # ── Experience History Integration (TASK 3 logic) ────────────────
+        if profile.experiences:
+            experience_summary = profile.experiences[:3]
+            if not company and not profile.company:
+                company = profile.experiences[0].get("company", "")
+                if company:
+                    logger.info(f"  [FALLBACK] Company from experiences: {company}")
+        else:
+            experience_summary = []
+
         # ── Inferred fields ──────────────────────────────────────────────
-        seniority = _infer_seniority(role or profile.role)
-        industry = _infer_industry(
-            skills=self._extract_skills(profile),
-            jargon=signature.technical_jargon,
-            company=company or profile.company,
+        seniority = self._safe_call(
+            "_infer_seniority_enhanced",
+            "Professional",
+            role or profile.role
+        )
+        industry = self._safe_call(
+            "_infer_industry_enhanced",
+            "general",
+            self._extract_skills(profile),
+            signature.technical_jargon,
+            company or profile.company,
+            experience_summary
         )
 
         # ── Communication preferences ────────────────────────────────────
-        comm = self._build_communication_prefs(signature, profile)
+        comm = self._safe_call("_build_communication_prefs", CommunicationPreferences(), signature, profile)
 
         # ── Interests & pain points ──────────────────────────────────────
-        prof_interests, personal_interests, pain_points = self._extract_interests(profile, signature)
+        prof_interests, personal_interests, pain_points = self._safe_call(
+            "_extract_interests",
+            ([], [], []),
+            profile, signature, experience_summary
+        )
 
         # ── Engagement signals ───────────────────────────────────────────
-        preferred_platforms, activity_level, response_patterns = (
-            self._extract_engagement(profile)
+        preferred_platforms, activity_level, response_patterns = self._safe_call(
+            "_extract_engagement",
+            ([], {}, []),
+            profile
         )
 
         # ── Outreach hooks ───────────────────────────────────────────────
-        hooks = self._build_outreach_hooks(
-            profile, signature, prof_interests, pain_points,
+        hooks = self._safe_call(
+            "_build_outreach_hooks_enhanced",
+            [],
+            profile, signature, prof_interests, pain_points, role, company
         )
 
         # ── Tone mirroring guide ─────────────────────────────────────────
-        mirror_guide = self._build_tone_guide(signature, comm)
+        mirror_guide = self._safe_call("_build_tone_guide", "Maintain a professional tone.", signature, comm)
 
-        return PersonaProfile(
+        persona = PersonaProfile(
             # Identity (use extracted fallback if original is missing)
             name=profile.name or "Unknown",
             role=role or profile.role,
@@ -103,6 +121,7 @@ class PersonaSynthesizer:
             communication=comm,
             # Interests
             professional_interests=prof_interests[:15],
+            experience_summary=experience_summary,
             personal_interests=personal_interests[:10],
             pain_points=pain_points[:10],
             technical_jargon=signature.technical_jargon[:15],
@@ -120,6 +139,22 @@ class PersonaSynthesizer:
             generated_at=datetime.utcnow(),
             pipeline_version=PIPELINE_VERSION,
         )
+
+        logger.info("[FINAL PERSONA]")
+        logger.info(persona)
+        return persona
+
+    def _safe_call(self, method_name: str, default=None, *args, **kwargs):
+        """Safe wrapper for internal method calls to prevent crashes."""
+        try:
+            func = getattr(self, method_name, None)
+            if func:
+                return func(*args, **kwargs)
+            logger.warning("Method %s not found on PersonaSynthesizer", method_name)
+            return default
+        except Exception as e:
+            logger.warning("Safe call failed for %s: %s", method_name, str(e))
+            return default
 
     # ─── Communication Preferences ──────────────────────────────────────
 
@@ -147,6 +182,7 @@ class PersonaSynthesizer:
         self,
         profile: CleanedProfile,
         signature: LinguisticSignature,
+        experiences: List[Dict[str, str]] = None,
     ) -> tuple:
         """Extract professional / personal interests and pain points with filtering."""
         professional: Set[str] = set()
@@ -187,6 +223,15 @@ class PersonaSynthesizer:
         # Technical jargon → professional
         for term in signature.technical_jargon:
             professional.add(term)
+            
+        # ── Merge from Experience descriptions ──────────────────────────
+        if experiences:
+            _EXP_KEYWORDS = ["ai", "llm", "backend", "architecture", "data", "java", "cloud", "aws", "react", "node"]
+            for exp in experiences:
+                desc = exp.get("description", "").lower()
+                for kw in _EXP_KEYWORDS:
+                    if kw in desc:
+                        professional.add(kw)
 
         # ── CRITICAL: Filter low-signal tokens and synthesize topics ──────
         raw_tokens = list(professional)
@@ -215,13 +260,45 @@ class PersonaSynthesizer:
                 skills.extend(data.get("tech_stack", []))
         return skills
     
+    def _extract_experience_summary(self, profile: CleanedProfile) -> List[Dict[str, str]]:
+        """Retrieve experience summary from cleaned profile."""
+        if profile.experiences:
+            return profile.experiences
+        
+        # Fallback to raw data if for some reason schema mapping failed
+        manual_data = profile.raw_platform_data.get("linkedin_manual", {})
+        return manual_data.get("ocr_experiences", [])
+        
+        # 2. Could parse LinkedIn 'experience' section if available structurally
+        # (Not implemented in V1 scraper, but placeholder logic)
+        return []
     def _extract_identity_fallback(self, profile: CleanedProfile) -> tuple:
-        """Extract role/company from LinkedIn text if not already present."""
-        # If already have both, no fallback needed
+        """
+        Extract role/company from LinkedIn text if not already present.
+        Priority:
+        1. Manual/OCR extracted identity (if available in raw data)
+        2. Existing profile role/company
+        3. Regex extraction from LinkedIn headline/about
+        """
+        # 1. Check for OCR-extracted identity in raw data
+        manual_data = profile.raw_platform_data.get("linkedin_manual", {})
+        ocr_identity = manual_data.get("ocr_identity", {})
+        
+        ocr_role = ocr_identity.get("role")
+        ocr_company = ocr_identity.get("company")
+        
+        # If we have OCR data, use it to fill gaps
+        # We prefer OCR over nothing, but maybe not over a verified LinkedIn scrape?
+        # The prompt says: "if manual or OCR name exists, it should override other sources."
+        # So we should probably return it here if available.
+        if ocr_role or ocr_company:
+             return (ocr_role or profile.role), (ocr_company or profile.company)
+
+        # 2. If already have both from main cleaning, no fallback needed
         if profile.role and profile.company:
             return profile.role, profile.company
         
-        # Try to extract from LinkedIn text
+        # 3. Try to extract from LinkedIn text (Regex fallback)
         linkedin_text = ""
         linkedin_data = profile.raw_platform_data.get("linkedin", {})
         if linkedin_data:
@@ -231,10 +308,9 @@ class PersonaSynthesizer:
                 # Try about section
                 linkedin_text = linkedin_data.get("about", "")
         
-        # Also check manual LinkedIn input
-        manual_linkedin = profile.raw_platform_data.get("linkedin_manual", {})
-        if not linkedin_text and manual_linkedin:
-            linkedin_text = manual_linkedin.get("raw_text", "")
+        # Also check manual LinkedIn input text if we didn't find specific OCR fields
+        if not linkedin_text and manual_data:
+            linkedin_text = manual_data.get("raw_text", "")
         
         if linkedin_text:
             role, company = extract_identity(linkedin_text)
@@ -294,22 +370,42 @@ class PersonaSynthesizer:
 
     # ─── Outreach Hooks ─────────────────────────────────────────────────
 
-    def _build_outreach_hooks(
+    def _build_outreach_hooks_enhanced(
         self,
         profile: CleanedProfile,
         sig: LinguisticSignature,
         interests: List[str],
         pain_points: List[str],
+        fallback_role: str = "",
+        fallback_company: str = "",
     ) -> List[str]:
-        """Generate verified conversation starters for downstream LLM."""
+        """Generate verified conversation starters for downstream LLM. PRIORITIZES ROLE."""
         hooks: List[str] = []
+        
+        final_role = fallback_role or profile.role
+        final_company = fallback_company or profile.company
+
+        # ── PRIMARY HOOK: Professional Context ──────────────────────────
+        if profile.experiences:
+            primary = profile.experiences[0]
+            p_role = primary.get("role", "")
+            p_company = primary.get("company", "")
+            if p_role and p_company:
+                hooks.append(f"Saw you're working as {p_role} at {p_company}")
+            elif p_role:
+                hooks.append(f"Noticed your background as {p_role}")
+        elif final_role:
+            if final_company:
+                hooks.append(f"Saw you're working as {final_role} at {final_company}")
+            else:
+                hooks.append(f"Noticed your background as {final_role}")
 
         # Hooks from professional interests
         if interests:
-            hooks.append(f"Discuss shared interest in {interests[0]}")
+            hooks.append(f"Noticed your interest in {interests[0]}")
         if len(interests) > 2:
             hooks.append(
-                f"Mention their focus on {interests[1]} and {interests[2]}"
+                f"Saw your focus on {interests[1]} and {interests[2]}"
             )
 
         # Hooks from pain points
@@ -319,16 +415,8 @@ class PersonaSynthesizer:
         # Hooks from technical jargon
         if sig.technical_jargon:
             hooks.append(
-                f"Reference their expertise in {sig.technical_jargon[0]}"
+                f"Validation: Reference their expertise in {sig.technical_jargon[0]}"
             )
-
-        # Hooks from role/company
-        if profile.role and profile.company:
-            hooks.append(
-                f"Acknowledge their role as {profile.role} at {profile.company}"
-            )
-        elif profile.role:
-            hooks.append(f"Reference their position: {profile.role}")
 
         return hooks
 
@@ -386,6 +474,65 @@ class PersonaSynthesizer:
         return " ".join(parts)
 
 
+    def _infer_seniority_enhanced(self, role: str, experiences: List[Dict] = None) -> str:
+        if not role:
+            return "Professional"
+
+        role_lower = role.lower()
+
+        if any(x in role_lower for x in [
+            "founder", "senior", "lead", "principal", "head", "architect", "vp", "director"
+        ]):
+            return "Senior"
+
+        if any(x in role_lower for x in [
+            "intern", "student", "trainee"
+        ]):
+            return "Student / Early Career"
+            
+        # If unknown or generic, check past experience roles
+        if experiences:
+            for exp in experiences:
+                exp_role = exp.get("role", "")
+                if any(x in exp_role.lower() for x in ["founder", "senior", "lead", "head"]):
+                    return "Senior"
+
+        return "Professional"
+
+    def _infer_industry_enhanced(
+        self, skills: List[str], jargon: List[str], company: str, experiences: List[Dict] = None
+    ) -> str:
+        """Infer industry with fallback to experience descriptions."""
+        base_industry = self._infer_industry(" ".join(skills + jargon))
+        
+        if base_industry == "general" and experiences:
+            combined_desc = " ".join([e.get("description", "").lower() for e in experiences])
+            return self._infer_industry(combined_desc)
+                
+        return base_industry
+
+    def _infer_industry(self, text: str) -> str:
+        if not text:
+            return "general"
+
+        text = text.lower()
+        if any(k in text for k in ["ai", "ml", "llm", "data", "machine learning", "nlp"]):
+            return "AI / Data"
+
+        if any(k in text for k in ["fintech", "bank", "payments", "financial", "crypto"]):
+            return "Fintech"
+
+        return "general"
+
+    def _build_outreach_hooks(self, *args, **kwargs) -> List[str]:
+        """Simple version of outreach hooks for safety."""
+        return ["Acknowledgement: Connection based on shared background"]
+
+    def _merge_interests(self, *args, **kwargs) -> List[str]:
+        """Simple merge function for safety."""
+        return []
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # PRIVATE HELPERS
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -426,6 +573,7 @@ def _infer_industry(
         return "general"
 
     return max(domain_scores, key=domain_scores.get)
+
 
 
 def _suggest_channel_tones(

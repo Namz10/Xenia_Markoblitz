@@ -142,6 +142,8 @@ class GitHubScraper(BaseScraper):
         ]
         raw_text = "\n".join(t for t in text_parts if t)
 
+        logger.info("[GITHUB RAW DATA]")
+        logger.info(data)
         return ScrapeResult(
             platform=self.platform,
             data=data,

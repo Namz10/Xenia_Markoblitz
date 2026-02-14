@@ -36,7 +36,15 @@ def process_linkedin_ocr(image_path: str) -> Optional[Dict]:
     logger.info("Processing LinkedIn screenshot via OCR: %s", image_path)
 
     # ── Step 1: Extract text ──────────────────────────────────────────────
-    extracted_text = extract_text_from_linkedin_screenshot(image_path)
+    ocr_result = extract_text_from_linkedin_screenshot(image_path)
+    
+    if isinstance(ocr_result, dict):
+        extracted_text = ocr_result.get("cleaned", "")
+        raw_text = ocr_result.get("raw", "")
+    else:
+        # Fallback for old behavior (shouldn't happen with current sync)
+        extracted_text = ocr_result
+        raw_text = ocr_result
 
     if not extracted_text or not extracted_text.strip():
         logger.warning(
@@ -55,6 +63,7 @@ def process_linkedin_ocr(image_path: str) -> Optional[Dict]:
 
     # ── Step 3: Tag as OCR source (preserves all other fields) ────────────
     result["platform"] = "linkedin_ocr"
+    result["raw_text"] = raw_text # Store raw text for identity extraction
     result["metadata"]["source"] = "ocr_screenshot"
     result["metadata"]["image_path"] = image_path
 

@@ -149,6 +149,7 @@ export const TargetAcquisition = ({
         notes: "",
     })
     const [missionBrief, setMissionBrief] = useState("")
+    const [ocrScreenshots, setOcrScreenshots] = useState<any[]>([])
     const containerRef = useRef<HTMLDivElement>(null)
 
     const mouseX = useMotionValue(0.5)
@@ -194,6 +195,7 @@ export const TargetAcquisition = ({
                     twitter_handle: sources.twitter,
                     company_name: sources.company,
                     linkedin_text: sources.notes,
+                    ocr_screenshots: ocrScreenshots,
                     pitch: missionBrief,
                     language: language,
                     tone_override: toneOverride,
@@ -391,12 +393,8 @@ export const TargetAcquisition = ({
 
                                 {/* Body */}
                                 <div className="px-6 py-6 min-h-[200px] max-h-[45vh] overflow-y-auto no-scrollbar">
-                                    <div className="text-base md:text-lg text-neutral-200 leading-relaxed font-sans whitespace-pre-line">
-                                        <TypewriterText key={activeChannel} text={currentMessage.body} speed={14} />
-                                        <span
-                                            className="inline-block w-[2px] h-[1.1em] bg-white/50 ml-0.5 align-text-bottom"
-                                            style={{ animation: 'cursorBlink 1s steps(2) infinite' }}
-                                        />
+                                    <div className="text-xl md:text-2xl text-neutral-200 leading-relaxed font-sans whitespace-pre-line">
+                                        {currentMessage.body}
                                     </div>
                                 </div>
 
@@ -718,15 +716,14 @@ export const TargetAcquisition = ({
                     </AnimatePresence>
 
                     {/* ── Primary Input Row (GitHub & Mission & Paste) ── */}
-                    <div className="px-5 pt-4 pb-1 flex items-center justify-between">
-                        <span className="text-[10px] font-mono tracking-[0.25em] text-neutral-400 uppercase">Input Terminal</span>
+                    <div className="px-5 pt-6 pb-2 flex items-center justify-between">
+                        <span className="text-[11px] font-mono font-bold tracking-[0.3em] text-neutral-500 uppercase">Input Terminal (Intelligence)</span>
                         <button
                             onClick={() => setExpanded(!expanded)}
                             disabled={stage !== "idle"}
-                            className="flex items-center gap-1.5 text-[9px] font-mono tracking-[0.15em] text-neutral-500 hover:text-neutral-300 uppercase disabled:opacity-30 disabled:cursor-not-allowed"
-                            style={{ transition: 'color 0.2s' }}
+                            className="flex items-center gap-1.5 text-[10px] font-mono font-bold tracking-[0.15em] text-neutral-500 hover:text-white uppercase disabled:opacity-30 transition-colors"
                         >
-                            {expanded ? 'LESS' : '+ MORE SOURCES (LINKEDIN/X)'}
+                            {expanded ? 'Fewer Sources' : '+ Add Social Intelligence (LinkedIn/X)'}
                             <motion.div animate={{ rotate: expanded ? 180 : 0 }} transition={{ duration: 0.3 }}>
                                 <ChevronUp className="h-3 w-3" />
                             </motion.div>
@@ -735,9 +732,9 @@ export const TargetAcquisition = ({
 
                     <div className="px-5 space-y-4 pb-4">
                         {/* Row 1: GitHub Username (Primary) */}
-                        <div className="flex items-center gap-3">
-                            <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/[0.06]">
-                                <Github className="h-4 w-4 text-neutral-400" />
+                        <div className="flex items-center gap-4 group/input">
+                            <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.06] group-focus-within/input:border-white/[0.15] group-focus-within/input:bg-white/[0.05] transition-all">
+                                <Github className="h-5 w-5 text-neutral-400 group-focus-within/input:text-white" />
                             </div>
                             <input
                                 type="text"
@@ -746,14 +743,14 @@ export const TargetAcquisition = ({
                                 onKeyDown={(e) => e.key === "Enter" && handleGenerate()}
                                 placeholder={placeholderText}
                                 disabled={stage !== "idle"}
-                                className="flex-1 bg-transparent text-[14px] font-mono text-white placeholder:text-neutral-600 focus:outline-none disabled:opacity-40"
+                                className="flex-1 bg-transparent text-[16px] font-mono text-white placeholder:text-neutral-600 focus:outline-none disabled:opacity-40"
                             />
                         </div>
 
                         {/* Row 2: Mission Brief (CTA) */}
-                        <div className="flex items-start gap-3">
-                            <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/[0.06] mt-0.5">
-                                <Crosshair className="h-4 w-4 text-neutral-400" />
+                        <div className="flex items-start gap-4 group/input">
+                            <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.06] mt-0.5 group-focus-within/input:border-white/[0.15] group-focus-within/input:bg-white/[0.05] transition-all">
+                                <Crosshair className="h-5 w-5 text-neutral-400 group-focus-within/input:text-white" />
                             </div>
                             <textarea
                                 value={missionBrief}
@@ -761,27 +758,27 @@ export const TargetAcquisition = ({
                                 placeholder="Core Mission Brief / Call to Action..."
                                 disabled={stage !== "idle"}
                                 rows={2}
-                                className="flex-1 bg-transparent text-[13px] font-mono text-white placeholder:text-neutral-600 focus:outline-none resize-none disabled:opacity-40"
+                                className="flex-1 bg-transparent text-[15px] font-mono text-white placeholder:text-neutral-600 focus:outline-none resize-none disabled:opacity-40 leading-relaxed"
                             />
                         </div>
 
                         {/* Row 3: LinkedIn Screenshot Upload */}
-                        <div className="flex items-center gap-3">
-                            <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/[0.06]">
-                                <ImagePlus className="h-4 w-4 text-neutral-400" />
+                        <div className="flex items-center gap-4 group/input">
+                            <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.06]">
+                                <ImagePlus className="h-5 w-5 text-neutral-400" />
                             </div>
                             <div className="flex-1">
                                 <LinkedInScreenshotUpload
-                                    onTextExtracted={(text) => setSources(s => ({ ...s, notes: s.notes ? s.notes + "\n" + text : text }))}
+                                    onScreenshotsUpdated={(results) => setOcrScreenshots(results)}
                                     disabled={stage !== "idle"}
                                 />
                             </div>
                         </div>
 
                         {/* Row 4: LinkedIn Manual Intelligence + Execute */}
-                        <div className="flex items-start gap-3">
-                            <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/[0.06] mt-0.5">
-                                <StickyNote className="h-4 w-4 text-neutral-400" />
+                        <div className="flex items-start gap-4 group/input">
+                            <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.06] mt-0.5 group-focus-within/input:border-white/[0.15] group-focus-within/input:bg-white/[0.05] transition-all">
+                                <StickyNote className="h-5 w-5 text-neutral-400 group-focus-within/input:text-white" />
                             </div>
                             <div className="flex-1 flex items-center gap-3">
                                 <textarea
@@ -790,7 +787,7 @@ export const TargetAcquisition = ({
                                     placeholder="Paste LinkedIn Profile Data / Manual Intel..."
                                     disabled={stage !== "idle"}
                                     rows={2}
-                                    className="flex-1 bg-transparent text-[13px] font-mono text-white placeholder:text-neutral-600 focus:outline-none resize-none disabled:opacity-40"
+                                    className="flex-1 bg-transparent text-[15px] font-mono text-white placeholder:text-neutral-600 focus:outline-none resize-none disabled:opacity-40 leading-relaxed"
                                 />
                                 <motion.button
                                     onClick={handleGenerate}

@@ -72,6 +72,7 @@ class CleanedProfile(BaseModel):
     twitter_handle: str = ""
     github_username: str = ""
     tenure: str = ""
+    experiences: List[Dict[str, str]] = Field(default_factory=list)
 
     # Tagged text samples ready for linguistic analysis
     text_samples: List[TextSample] = Field(default_factory=list)
@@ -177,6 +178,9 @@ class PersonaProfile(BaseModel):
     twitter_handle: str = ""
     github_username: str = ""
 
+    # ── Experience History
+    experience_summary: List[Dict[str, str]] = Field(default_factory=list)
+
     # ── Communication DNA
     communication: CommunicationPreferences = Field(
         default_factory=CommunicationPreferences,
@@ -208,7 +212,7 @@ class PersonaProfile(BaseModel):
     corpus_char_count: int = 0
     is_mock: bool = False
     generated_at: datetime = Field(default_factory=datetime.utcnow)
-    pipeline_version: str = "2.0"
+    pipeline_version: str = "2.1"
 
     class Config:
         json_encoders = {datetime: lambda v: v.isoformat()}

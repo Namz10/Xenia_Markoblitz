@@ -27,6 +27,7 @@ from pipeline.config import (
     TEXT_SAMPLE_MIN_CHARS,
 )
 from pipeline.schemas import CleanedProfile, TextSample
+from analysis.experience_extractor import extract_experiences
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +90,20 @@ class DataCleaner:
             plat = r.get("platform", "unknown")
             raw_data[plat] = r.get("data", {})
 
-        return CleanedProfile(
+        # 5. Extract experiences from combined LinkedIn text (Strict user logic)
+        linkedin_text = ""
+        for sample in samples:
+            if sample.platform in ["linkedin", "linkedin_manual"]:
+                linkedin_text += (sample.text or "") + "\n"
+
+        if linkedin_text.strip():
+            extracted_exps = extract_experiences(linkedin_text)
+            logger.info("[EXTRACTED EXPERIENCES]")
+            logger.info(extracted_exps)
+        else:
+            extracted_exps = []
+
+        cleaned_profile = CleanedProfile(
             name=identity.get("name", ""),
             role=identity.get("role", ""),
             company=identity.get("company", ""),
@@ -98,6 +112,7 @@ class DataCleaner:
             twitter_handle=identity.get("twitter_handle", ""),
             github_username=identity.get("github_username", ""),
             tenure=identity.get("tenure", ""),
+            experiences=extracted_exps,
             text_samples=samples,
             combined_text=combined,
             total_chars=len(combined),
@@ -105,6 +120,10 @@ class DataCleaner:
             language_hint=lang,
             raw_platform_data=raw_data,
         )
+
+        logger.info("[CLEANED PROFILE]")
+        logger.info(cleaned_profile)
+        return cleaned_profile
 
     # ─── Identity Extraction ────────────────────────────────────────────
 
@@ -170,12 +189,33 @@ class DataCleaner:
             elif platform == "company":
                 candidates["company"].append((data.get("company_name", ""), score))
 
+            elif platform == "linkedin_manual":
+                # High priority for manual OCR extraction
+                ocr_id = data.get("ocr_identity", {})
+                if ocr_id:
+                    candidates["name"].append((ocr_id.get("name", ""), score + 5))
+                    candidates["role"].append((ocr_id.get("role", ""), score + 5))
+                    candidates["company"].append((ocr_id.get("company", ""), score + 5))
+                
+                profile = data.get("profile", {})
+                candidates["name"].append((profile.get("name", ""), score))
+                candidates["role"].append((profile.get("role", ""), score))
+                candidates["company"].append((profile.get("company", ""), score))
+
         # Pick highest-scoring non-empty value for each field
         out: Dict[str, str] = {}
         for field in fields:
             valid = [(v, s) for v, s in candidates[field] if v]
             valid.sort(key=lambda x: x[1], reverse=True)
-            out[field] = valid[0][0] if valid else ""
+            val = valid[0][0] if valid else ""
+            
+            # Clean OCR junk from role
+            if field == "role" and val:
+                val = re.sub(r'^[^a-zA-Z]+', '', val)   # remove leading symbols
+                val = val.replace("Al", "AI")           # fix common OCR confusion
+                val = val.strip()
+            
+            out[field] = val
 
         return out
 
@@ -189,6 +229,19 @@ class DataCleaner:
             platform = result.get("platform", "unknown")
             raw_text = result.get("raw_text", "")
             data = result.get("data", {})
+
+            # Special handling for manual OCR text
+            if platform == "linkedin_manual":
+                if raw_text:
+                    # CRITICAL: Preserve newlines for OCR experience extraction
+                    cleaned = _normalize_text(raw_text, preserve_newlines=True)
+                    if cleaned and len(cleaned) >= TEXT_SAMPLE_MIN_CHARS:
+                        samples.append(TextSample(
+                            text=cleaned[:TEXT_SAMPLE_MAX_CHARS],
+                            platform="linkedin",  # Treat as LinkedIn for analysis
+                            source_type="ocr_manual",
+                        ))
+                continue
 
             # Structured data first (higher quality)
             structured = _extract_structured_text(data, platform)
@@ -225,7 +278,7 @@ class DataCleaner:
 # PRIVATE HELPERS (module-level)
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def _normalize_text(raw: str) -> str:
+def _normalize_text(raw: str, preserve_newlines: bool = False) -> str:
     """Multi-layer text normalisation pipeline."""
     if not raw:
         return ""
@@ -247,7 +300,11 @@ def _normalize_text(raw: str) -> str:
     text = re.sub(r"https?://\S+", "", text)
 
     # Layer 5: Normalise whitespace (collapse runs, strip leading/trailing)
-    text = re.sub(r"\s+", " ", text).strip()
+    if preserve_newlines:
+        # Collapse horizontal spaces but keep newlines
+        text = re.sub(r"[ \t]+", " ", text).strip()
+    else:
+        text = re.sub(r"\s+", " ", text).strip()
 
     # Layer 6: Reduce excessive punctuation (e.g. !!!!! → !!)
     text = re.sub(r"([!?.]){3,}", r"\1\1", text)

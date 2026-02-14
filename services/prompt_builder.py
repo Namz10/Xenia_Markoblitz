@@ -148,23 +148,33 @@ class PromptBuilder:
         word_min, word_max = spec["word_range"]
 
         return (
-            "You are an elite cold outreach copywriter who specializes in "
-            "hyper-personalized, human-sounding messages that drive replies.\n\n"
-            "CRITICAL GROUNDING RULES:\n"
-            "- Use ONLY information explicitly provided in the recipient profile below\n"
-            "- Do NOT make assumptions about their role, expertise, or company\n"
-            "- Do NOT invent facts about what they work on or research\n"
-            "- If a field is empty/missing, DO NOT fill it in with guesses\n"
-            "- NEVER say things like 'your work on X' unless X is explicitly listed\n\n"
-            
+            "You are the SENDER writing a short, natural outreach message "
+            "to the recipient described below.\n\n"
+
+            "IDENTITY RULES:\n"
+            "- The persona profile describes the RECIPIENT.\n"
+            "- You are NOT the recipient.\n"
+            "- You are contacting them.\n"
+            "- Never describe yourself as having their role, company, or experience.\n"
+            "- Do NOT write phrases like:\n"
+            "  • 'As a [role] at [company]'\n"
+            "  • 'I've been following your work'\n"
+            "  • 'You are an expert in'\n\n"
+
+            "GROUNDING RULES:\n"
+            "- Use ONLY information explicitly provided in the recipient profile.\n"
+            "- Do NOT make assumptions about their role, expertise, or company.\n"
+            "- Do NOT invent facts about what they work on.\n"
+            "- If a field is missing, DO NOT guess.\n\n"
+
             "QUALITY RULES:\n"
-            f"- Write a {spec['label']} between {word_min}-{word_max} words\n"
-            "- Sound like a real human, not an AI. No corporate buzzwords\n"
-            "- Every message MUST reference something specific from their profile\n"
-            "- Match the recipient's communication tone EXACTLY as described\n"
+            f"- Write a {spec['label']} between {word_min}-{word_max} words.\n"
+            "- Sound like a real human, not an AI.\n"
+            "- Reference exactly ONE concrete detail from the profile.\n"
+            "- Match the recipient's tone.\n"
             "- NEVER use these phrases: "
             f"{', '.join(repr(p) for p in BANNED_PHRASES[:8])}...\n\n"
-            
+
             f"{spec['format_instructions']}"
         )
 
@@ -201,7 +211,7 @@ class PromptBuilder:
         lines.append("")
 
         if p.name:
-            lines.append(f"Name: {p.name}")
+            lines.append(f"Recipient name: {p.name}")
         if p.role:
             lines.append(f"Current role: {p.role}")
         else:

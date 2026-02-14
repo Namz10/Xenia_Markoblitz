@@ -215,10 +215,21 @@ def extract_text_from_linkedin_screenshot(image_path: str) -> str:
         raw_text = pytesseract.image_to_string(
             processed_img,
             lang="eng",
-            config="--psm 6",  # Assume uniform block of text
+            config="--psm 4 --oem 3",  # PSM 4: assume a single column of text of variable sizes
         )
 
         cleaned = _clean_ocr_output(raw_text)
+
+        # Return both for different downstream consumers
+        result = {
+            "raw": raw_text,
+            "cleaned": cleaned
+        }
+
+        logger.info("[OCR RAW TEXT]")
+        logger.info(raw_text)
+        logger.info("[OCR CLEAN TEXT]")
+        logger.info(cleaned)
 
         if cleaned:
             logger.info(
@@ -228,7 +239,7 @@ def extract_text_from_linkedin_screenshot(image_path: str) -> str:
         else:
             logger.warning("OCR produced no usable text from: %s", image_path)
 
-        return cleaned
+        return result
 
     except Exception as e:
         logger.error("Tesseract OCR failed for '%s': %s", image_path, e)

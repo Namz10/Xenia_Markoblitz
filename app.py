@@ -29,6 +29,7 @@ class PipelineRequest(BaseModel):
     github_username: Optional[str] = ""
     company_name: Optional[str] = ""
     linkedin_text: Optional[str] = ""
+    ocr_screenshots: Optional[list] = []
     generate_outreach: Optional[bool] = True
     user_name: Optional[str] = ""
     user_company: Optional[str] = ""
@@ -52,6 +53,7 @@ async def generate_persona(request: PipelineRequest):
             github_username=request.github_username,
             company_name=request.company_name,
             linkedin_text=request.linkedin_text,
+            ocr_screenshots=request.ocr_screenshots,
             generate_outreach=request.generate_outreach,
             user_name=request.user_name,
             user_company=request.user_company,

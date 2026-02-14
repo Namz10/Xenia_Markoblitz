@@ -31,6 +31,8 @@ from analysis.deduplication import build_corpus
 from analysis.nlp_pipeline import analyse_text
 from analysis.social_proof import mine_social_proof
 from analysis.manual_linkedin import build_manual_linkedin_scrape
+from analysis.ocr_identity import parse_ocr_profile
+from analysis.experience_extractor import extract_experiences
 from synthesis.persona import synthesise_persona, store_persona
 
 # Enhanced Pipeline Import
@@ -62,6 +64,7 @@ async def run_pipeline(
     github_username: str = "",
     company_name: str = "",
     linkedin_text: str = "",
+    ocr_screenshots: list = None,
     **kwargs,
 ) -> dict:
     """
@@ -199,28 +202,86 @@ async def run_pipeline(
     logger.info("Total: %d/%d scrapers successful", successful, len(scrape_results))
     logger.info("─" * 60)
 
-    # ── 2c. Manual LinkedIn Fallback ──────────────────────────────────────
-    linkedin_success = any(
-        r.get("platform") == "linkedin" and r.get("success")
-        for r in scrape_results
-    )
-
-    if not linkedin_success and linkedin_text:
-        logger.info("")
-        logger.info("LinkedIn scraper failed or unavailable.")
-        logger.info("Using manual LinkedIn input as fallback.")
-        logger.info("")
+    # ── 2c. Process OCR & Manual LinkedIn Input ────────────────────────────
+    if ocr_screenshots or linkedin_text:
+        logger.info("Processing manual/OCR inputs...")
         
-        manual_result = build_manual_linkedin_scrape(linkedin_text)
+        # 1. Initialize result container (use linkedin_text if provided)
+        manual_result = build_manual_linkedin_scrape(linkedin_text or "OCR Consolidated Input")
+        manual_result["platform"] = "linkedin_manual" # Standard platform name
+        manual_result["metadata"]["source"] = "manual_ocr"
+        
+        ocr_identity = {}
+        all_experiences = []
+        combined_ocr_text = []
+        
+        # 2. Process screenshots if present
+        screenshots_to_process = ocr_screenshots or []
+        for shot in screenshots_to_process:
+            stype = shot.get("type", "headline")
+            raw_text = shot.get("raw_text") or shot.get("text", "")
+            
+            if not raw_text:
+                continue
+            
+            combined_ocr_text.append(raw_text)
+            
+            if stype == "headline":
+                try:
+                    identity = parse_ocr_profile(raw_text)
+                    if identity.get("name"):
+                        for k in ["name", "role", "company"]:
+                            if identity.get(k): ocr_identity[k] = identity[k]
+                        logger.info("  ✓ OCR Identity Extracted: %s", identity)
+                        logger.info("[OCR IDENTITY]")
+                        logger.info(identity)
+                except Exception as e:
+                    logger.warning("  ⚠ OCR Screenshot (Headline) failed: %s", e)
+            
+            elif stype == "experience":
+                try:
+                    exps = extract_experiences(raw_text)
+                    if exps:
+                        all_experiences.extend(exps)
+                        logger.info("  ✓ OCR Experiences Extracted: %d found", len(exps))
+                except Exception as e:
+                    logger.warning("  ⚠ OCR Screenshot (Experience) failed: %s", e)
+
+        # 2a. Fallback: Parse manual text for experiences if no screenshots were provided
+        if not screenshots_to_process and linkedin_text:
+            try:
+                exps = extract_experiences(linkedin_text)
+                if exps:
+                    all_experiences.extend(exps)
+                    logger.info("  ✓ Manual Text Experiences Extracted: %d found", len(exps))
+            except Exception as e:
+                logger.warning("  ⚠ Manual Text Experience extraction failed: %s", e)
+
+        # 3. Merge OCR signals into the result
+        if ocr_identity:
+            manual_result["data"]["ocr_identity"] = ocr_identity
+            # Force-set profile fields for DataCleaner fallback
+            if ocr_identity.get("name"): manual_result["data"]["profile"]["name"] = ocr_identity["name"]
+            if ocr_identity.get("role"): manual_result["data"]["profile"]["role"] = ocr_identity["role"]
+            if ocr_identity.get("company"): manual_result["data"]["profile"]["company"] = ocr_identity["company"]
+
+        if all_experiences:
+            manual_result["data"]["ocr_experiences"] = all_experiences
+            if not manual_result["data"].get("experience"):
+                manual_result["data"]["experience"] = all_experiences
+
+        # Update raw text with combined OCR if manual text was thin
+        if combined_ocr_text:
+            ocr_blob = "\n\n".join(combined_ocr_text)
+            if not linkedin_text or len(linkedin_text) < 50:
+                 manual_result["raw_text"] = ocr_blob
+            else:
+                 manual_result["raw_text"] = linkedin_text + "\n\n--- OCR TEXT ---\n\n" + ocr_blob
+
+        manual_result["success"] = True # Mark as successful if we had any input
         scrape_results.append(manual_result)
         
-        if manual_result.get("success"):
-            char_count = manual_result.get("metadata", {}).get("char_count", 0)
-            logger.info("✓ LINKEDIN_MANUAL SUCCESS")
-            logger.info("  └─ Extracted: text=%d chars", char_count)
-        else:
-            logger.error("✗ LINKEDIN_MANUAL FAILED")
-            logger.error("  └─ Reason: %s", manual_result.get("error", "Unknown"))
+        logger.info("✓ LINKEDIN_MANUAL integrated into pipeline")
 
     # ── 3. Build deduplicated corpus ─────────────────────────────────────
     logger.info("Building deduplicated corpus...")
@@ -274,6 +335,9 @@ async def run_pipeline(
     )
 
     # ── 6.5 Enhanced Persona Pipeline (V2) ──────────────────────────────
+    logger.info("[PROFILE AFTER SCRAPING + OCR MERGE]")
+    logger.info(scrape_results)
+    
     logger.info("Running enhanced pipeline (v2)...")
     try:
         enhanced_result = run_enhanced_pipeline(scrape_results, enable_chroma=True)
@@ -519,6 +583,7 @@ def main():
         user_name=args.user_name,
         user_company=args.user_company,
         pitch=args.pitch,
+        ocr_screenshots=None # CLI support for list JSON not implemented, relies on manual_text fallback
     ))
 
     if not result:

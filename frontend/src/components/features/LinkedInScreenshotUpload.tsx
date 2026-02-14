@@ -10,46 +10,53 @@ import { ImagePlus, X, Loader2, CheckCircle2, AlertCircle, Upload } from "lucide
  * and calls onTextExtracted so the parent can inject it into the pipeline.
  */
 
+interface OCRResult {
+    type: "headline" | "experience"
+    text: string
+    raw_text: string
+    image_path?: string
+}
+
+interface UploadItem {
+    id: string
+    file: File
+    preview: string
+    status: "uploading" | "success" | "error"
+    error?: string
+    extractedText?: string
+    rawText?: string
+    type: "headline" | "experience"
+}
+
 interface LinkedInScreenshotUploadProps {
-    /** Called with extracted LinkedIn text when OCR succeeds */
-    onTextExtracted: (text: string) => void
-    /** Whether the component is disabled (e.g. during generation) */
+    /** Called with the list of extracted results when updates occur */
+    onScreenshotsUpdated: (results: OCRResult[]) => void
+    /** Whether the component is disabled */
     disabled?: boolean
     /** API base URL */
     apiBase?: string
 }
 
-type UploadState = "idle" | "dragging" | "uploading" | "success" | "error"
-
 export const LinkedInScreenshotUpload = ({
-    onTextExtracted,
+    onScreenshotsUpdated,
     disabled = false,
     apiBase = "http://localhost:8000",
 }: LinkedInScreenshotUploadProps) => {
-    const [state, setState] = useState<UploadState>("idle")
-    const [preview, setPreview] = useState<string | null>(null)
-    const [extractedText, setExtractedText] = useState("")
-    const [errorMsg, setErrorMsg] = useState("")
+    const [uploads, setUploads] = useState<UploadItem[]>([])
     const fileInputRef = useRef<HTMLInputElement>(null)
 
-    const processFile = useCallback(async (file: File) => {
-        // Validate
-        const allowed = ["image/png", "image/jpeg", "image/jpg", "image/webp", "image/bmp", "image/tiff"]
-        if (!allowed.includes(file.type)) {
-            setState("error")
-            setErrorMsg(`Unsupported format: ${file.type}`)
-            return
-        }
+    const updateResults = useCallback((items: UploadItem[]) => {
+        const results: OCRResult[] = items
+            .filter(item => item.status === "success" && item.extractedText)
+            .map(item => ({
+                type: item.type,
+                text: item.extractedText!,
+                raw_text: item.rawText || item.extractedText!,
+            }))
+        onScreenshotsUpdated(results)
+    }, [onScreenshotsUpdated])
 
-        // Show preview
-        const reader = new FileReader()
-        reader.onload = (e) => setPreview(e.target?.result as string)
-        reader.readAsDataURL(file)
-
-        // Upload
-        setState("uploading")
-        setErrorMsg("")
-
+    const uploadFile = async (id: string, file: File) => {
         try {
             const formData = new FormData()
             formData.append("file", file)
@@ -66,268 +73,195 @@ export const LinkedInScreenshotUpload = ({
 
             const data = await response.json()
 
-            if (data.success && data.extracted_text) {
-                setState("success")
-                setExtractedText(data.extracted_text)
-                onTextExtracted(data.extracted_text)
+            if (data.success) {
+                setUploads(prev => {
+                    const next = prev.map(item =>
+                        item.id === id
+                            ? { ...item, status: "success" as const, extractedText: data.ocr_result?.cleaned || data.extracted_text, rawText: data.ocr_result?.raw_text || data.extracted_text }
+                            : item
+                    )
+                    updateResults(next)
+                    return next
+                })
             } else {
-                setState("error")
-                setErrorMsg(data.message || "OCR could not extract text from this image")
+                throw new Error(data.message || "OCR failed")
             }
         } catch (err) {
-            setState("error")
-            setErrorMsg(err instanceof Error ? err.message : "Upload failed")
+            setUploads(prev => prev.map(item =>
+                item.id === id
+                    ? { ...item, status: "error" as const, error: err instanceof Error ? err.message : "Error" }
+                    : item
+            ))
         }
-    }, [apiBase, onTextExtracted])
-
-    const handleDrop = useCallback((e: React.DragEvent) => {
-        e.preventDefault()
-        e.stopPropagation()
-        setState("idle")
-        if (disabled) return
-
-        const file = e.dataTransfer.files?.[0]
-        if (file) processFile(file)
-    }, [disabled, processFile])
-
-    const handleDragOver = useCallback((e: React.DragEvent) => {
-        e.preventDefault()
-        e.stopPropagation()
-        if (!disabled) setState("dragging")
-    }, [disabled])
-
-    const handleDragLeave = useCallback((e: React.DragEvent) => {
-        e.preventDefault()
-        e.stopPropagation()
-        setState("idle")
-    }, [])
-
-    const handlePaste = useCallback((e: React.ClipboardEvent) => {
-        if (disabled) return
-        const items = e.clipboardData?.items
-        if (!items) return
-
-        for (const item of Array.from(items)) {
-            if (item.type.startsWith("image/")) {
-                const file = item.getAsFile()
-                if (file) {
-                    e.preventDefault()
-                    processFile(file)
-                    return
-                }
-            }
-        }
-    }, [disabled, processFile])
-
-    const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0]
-        if (file) processFile(file)
-    }, [processFile])
-
-    const handleClear = () => {
-        setState("idle")
-        setPreview(null)
-        setExtractedText("")
-        setErrorMsg("")
-        if (fileInputRef.current) fileInputRef.current.value = ""
     }
 
-    const borderColor = {
-        idle: "border-white/[0.06]",
-        dragging: "border-blue-500/40",
-        uploading: "border-amber-500/30",
-        success: "border-emerald-500/30",
-        error: "border-red-500/30",
-    }[state]
+    const processFiles = useCallback((files: FileList | File[]) => {
+        const newItems: UploadItem[] = Array.from(files).map(file => {
+            const id = Math.random().toString(36).substr(2, 9)
+            const preview = URL.createObjectURL(file)
+
+            // Auto-detect type if possible or default to headline for first, experience for others?
+            // For now, default to headline
+            return {
+                id,
+                file,
+                preview,
+                status: "uploading",
+                type: "headline"
+            }
+        })
+
+        setUploads(prev => [...prev, ...newItems])
+        newItems.forEach(item => uploadFile(item.id, item.file))
+    }, [apiBase])
+
+    const handleDrop = (e: React.DragEvent) => {
+        e.preventDefault()
+        if (disabled) return
+        if (e.dataTransfer.files) processFiles(e.dataTransfer.files)
+    }
+
+    const handlePaste = (e: React.ClipboardEvent) => {
+        if (disabled) return
+        const items = e.clipboardData?.items
+        const files: File[] = []
+        for (const item of Array.from(items || [])) {
+            if (item.type.startsWith("image/")) {
+                const file = item.getAsFile()
+                if (file) files.push(file)
+            }
+        }
+        if (files.length > 0) processFiles(files)
+    }
+
+    const removeItem = (id: string) => {
+        setUploads(prev => {
+            const next = prev.filter(item => item.id !== id)
+            updateResults(next)
+            return next
+        })
+    }
+
+    const toggleType = (id: string) => {
+        setUploads(prev => {
+            const next = prev.map(item =>
+                item.id === id
+                    ? { ...item, type: item.type === "headline" ? "experience" : ("headline" as const) }
+                    : item
+            )
+            updateResults(next)
+            return next
+        })
+    }
 
     return (
         <div
             onDrop={handleDrop}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
+            onDragOver={e => e.preventDefault()}
             onPaste={handlePaste}
-            tabIndex={0}
-            className={`
-                relative rounded-xl overflow-hidden transition-colors duration-200
-                bg-white/[0.02] border ${borderColor}
-                ${disabled ? "opacity-40 pointer-events-none" : "cursor-pointer"}
-                ${state === "dragging" ? "bg-blue-500/[0.04]" : ""}
-                focus:outline-none focus:border-white/[0.15]
-            `}
+            className={`space-y-4 ${disabled ? "opacity-50 pointer-events-none" : ""}`}
         >
-            <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/jpg,image/webp,image/bmp,image/tiff"
-                onChange={handleFileSelect}
-                className="hidden"
-                disabled={disabled}
-            />
+            {/* Upload Area */}
+            <div
+                onClick={() => fileInputRef.current?.click()}
+                className="group relative rounded-2xl border-2 border-dashed border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.04] hover:border-white/[0.15] transition-all cursor-pointer p-8 text-center"
+                style={{
+                    boxShadow: 'inset 0 0 40px rgba(255,255,255,0.01)'
+                }}
+            >
+                <div className="absolute inset-0 bg-gradient-to-b from-white/[0.02] to-transparent opacity-0 group-hover:opacity-100 transition-opacity rounded-2xl" />
 
-            <AnimatePresence mode="wait">
-                {/* ── IDLE / DRAG STATE ── */}
-                {(state === "idle" || state === "dragging") && !preview && (
-                    <motion.div
-                        key="idle"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        onClick={() => fileInputRef.current?.click()}
-                        className="flex items-center gap-3 px-4 py-3"
-                    >
-                        <div className="p-2 rounded-lg bg-white/[0.03] border border-white/[0.06]">
-                            <ImagePlus className="h-4 w-4 text-neutral-400" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                            <span className="text-[12px] font-mono text-neutral-400 block">
-                                {state === "dragging"
-                                    ? "Drop screenshot here..."
-                                    : "LinkedIn Screenshot"}
-                            </span>
-                            <span className="text-[10px] font-mono text-neutral-600 block mt-0.5">
-                                Drop, paste (Ctrl+V), or click to upload
-                            </span>
-                        </div>
-                        <Upload className="h-3.5 w-3.5 text-neutral-600" />
-                    </motion.div>
-                )}
+                <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    accept="image/*"
+                    className="hidden"
+                    onChange={e => e.target.files && processFiles(e.target.files)}
+                />
 
-                {/* ── UPLOADING STATE ── */}
-                {state === "uploading" && (
-                    <motion.div
-                        key="uploading"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="flex items-center gap-3 px-4 py-3"
-                    >
-                        <div className="p-2 rounded-lg bg-amber-500/[0.06] border border-amber-500/[0.15]">
-                            <Loader2 className="h-4 w-4 text-amber-400 animate-spin" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                            <span className="text-[12px] font-mono text-amber-400 block">
-                                Running OCR extraction...
-                            </span>
-                            <span className="text-[10px] font-mono text-neutral-600 block mt-0.5">
-                                Preprocessing → Tesseract → Cleaning
-                            </span>
-                        </div>
-                        {preview && (
-                            <img
-                                src={preview}
-                                alt="Preview"
-                                className="h-10 w-10 rounded object-cover border border-white/[0.08] shrink-0"
-                            />
-                        )}
-                    </motion.div>
-                )}
+                <div className="flex flex-col items-center gap-3 relative z-10">
+                    <div className="p-4 rounded-full bg-white/[0.05] border border-white/[0.1] group-hover:scale-110 group-hover:border-white/[0.2] group-hover:shadow-[0_0_20px_rgba(255,255,255,0.05)] transition-all duration-300">
+                        <Upload className="h-6 w-6 text-neutral-400 group-hover:text-white" />
+                    </div>
+                    <div className="space-y-1.5">
+                        <p className="text-base font-mono font-medium text-white/90">Click or Drag LinkedIn Screenshots</p>
+                        <p className="text-[11px] font-mono text-neutral-500 uppercase tracking-[0.2em]">Capture Headline, About, or Experience sections</p>
+                    </div>
+                </div>
+            </div>
 
-                {/* ── SUCCESS STATE ── */}
-                {state === "success" && (
-                    <motion.div
-                        key="success"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="px-4 py-3"
-                    >
-                        <div className="flex items-center gap-3">
-                            <div className="p-2 rounded-lg bg-emerald-500/[0.06] border border-emerald-500/[0.15]">
-                                <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+            {/* Upload List */}
+            <div className="grid grid-cols-1 gap-3">
+                <AnimatePresence>
+                    {uploads.map((item) => (
+                        <motion.div
+                            key={item.id}
+                            initial={{ opacity: 0, x: -10 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            exit={{ opacity: 0, scale: 0.95 }}
+                            className="flex items-center gap-4 p-4 rounded-2xl bg-white/[0.03] border border-white/[0.08] hover:border-white/[0.12] transition-colors"
+                            style={{
+                                backdropFilter: 'blur(10px)',
+                                WebkitBackdropFilter: 'blur(10px)',
+                            }}
+                        >
+                            {/* Thumbnail */}
+                            <div className="relative h-14 w-14 rounded-xl overflow-hidden border border-white/[0.1] shrink-0 shadow-lg">
+                                <img src={item.preview} className="h-full w-full object-cover transition-transform duration-500 hover:scale-110" />
+                                {item.status === "uploading" && (
+                                    <div className="absolute inset-0 bg-black/60 flex items-center justify-center backdrop-blur-[2px]">
+                                        <Loader2 className="h-5 w-5 text-white animate-spin" />
+                                    </div>
+                                )}
                             </div>
+
+                            {/* Info */}
                             <div className="flex-1 min-w-0">
-                                <span className="text-[12px] font-mono text-emerald-400 block">
-                                    OCR Complete — {extractedText.length} chars extracted
-                                </span>
-                                <span className="text-[10px] font-mono text-neutral-600 block mt-0.5">
-                                    Text injected into LinkedIn intel corpus
-                                </span>
+                                <div className="flex items-center justify-between gap-2 mb-2">
+                                    <span className="text-[13px] font-mono text-white/80 truncate font-medium">
+                                        {item.file.name}
+                                    </span>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        {item.status === "success" && <CheckCircle2 className="h-4 w-4 text-emerald-400" />}
+                                        {item.status === "error" && <AlertCircle className="h-4 w-4 text-red-400" />}
+                                        <button
+                                            onClick={() => removeItem(item.id)}
+                                            className="p-1.5 rounded-lg hover:bg-white/[0.08] text-neutral-500 hover:text-white transition-colors"
+                                        >
+                                            <X className="h-4 w-4" />
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="flex items-center gap-4">
+                                    {/* Type Toggle */}
+                                    <button
+                                        onClick={() => toggleType(item.id)}
+                                        className={`text-[10px] font-mono tracking-[0.15em] uppercase px-3 py-1 rounded-full border transition-all duration-300 active:scale-95 ${item.type === "headline"
+                                                ? "bg-blue-500/10 border-blue-500/30 text-blue-400 hover:bg-blue-500/20 shadow-[0_0_15px_rgba(59,130,246,0.1)]"
+                                                : "bg-purple-500/10 border-purple-500/30 text-purple-400 hover:bg-purple-500/20 shadow-[0_0_15px_rgba(168,85,247,0.1)]"
+                                            }`}
+                                    >
+                                        SECTION: {item.type}
+                                    </button>
+
+                                    {item.status === "error" && (
+                                        <span className="text-[11px] font-mono text-red-400/90 truncate">
+                                            {item.error}
+                                        </span>
+                                    )}
+                                    {item.status === "success" && (
+                                        <span className="text-[11px] font-mono text-neutral-500 truncate tracking-wide">
+                                            {item.extractedText?.length || 0} chars intelligence extracted
+                                        </span>
+                                    )}
+                                </div>
                             </div>
-                            {preview && (
-                                <img
-                                    src={preview}
-                                    alt="Uploaded"
-                                    className="h-10 w-10 rounded object-cover border border-white/[0.08] shrink-0"
-                                />
-                            )}
-                            <button
-                                onClick={(e) => { e.stopPropagation(); handleClear() }}
-                                className="p-1.5 rounded-md hover:bg-white/[0.06]"
-                                style={{ transition: "background 0.15s" }}
-                            >
-                                <X className="h-3 w-3 text-neutral-500" />
-                            </button>
-                        </div>
-                        {/* Collapsed text preview */}
-                        <div className="mt-2 pl-11 max-h-[60px] overflow-y-auto no-scrollbar">
-                            <p className="text-[11px] font-mono text-neutral-500 leading-relaxed line-clamp-3">
-                                {extractedText}
-                            </p>
-                        </div>
-                    </motion.div>
-                )}
-
-                {/* ── ERROR STATE ── */}
-                {state === "error" && (
-                    <motion.div
-                        key="error"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="flex items-center gap-3 px-4 py-3"
-                    >
-                        <div className="p-2 rounded-lg bg-red-500/[0.06] border border-red-500/[0.15]">
-                            <AlertCircle className="h-4 w-4 text-red-400" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                            <span className="text-[12px] font-mono text-red-400 block">
-                                OCR Failed
-                            </span>
-                            <span className="text-[10px] font-mono text-neutral-600 block mt-0.5">
-                                {errorMsg}
-                            </span>
-                        </div>
-                        <button
-                            onClick={(e) => { e.stopPropagation(); handleClear() }}
-                            className="p-1.5 rounded-md hover:bg-white/[0.06] shrink-0"
-                            style={{ transition: "background 0.15s" }}
-                        >
-                            <X className="h-3 w-3 text-neutral-500" />
-                        </button>
-                    </motion.div>
-                )}
-
-                {/* ── IDLE WITH PREVIEW (file selected but not yet an active state) ── */}
-                {state === "idle" && preview && (
-                    <motion.div
-                        key="idle-preview"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        onClick={() => fileInputRef.current?.click()}
-                        className="flex items-center gap-3 px-4 py-3"
-                    >
-                        <div className="p-2 rounded-lg bg-white/[0.03] border border-white/[0.06]">
-                            <ImagePlus className="h-4 w-4 text-neutral-400" />
-                        </div>
-                        <span className="text-[12px] font-mono text-neutral-400 flex-1">
-                            Screenshot attached — click to replace
-                        </span>
-                        <img
-                            src={preview}
-                            alt="Preview"
-                            className="h-10 w-10 rounded object-cover border border-white/[0.08] shrink-0"
-                        />
-                        <button
-                            onClick={(e) => { e.stopPropagation(); handleClear() }}
-                            className="p-1.5 rounded-md hover:bg-white/[0.06]"
-                            style={{ transition: "background 0.15s" }}
-                        >
-                            <X className="h-3 w-3 text-neutral-500" />
-                        </button>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+                        </motion.div>
+                    ))}
+                </AnimatePresence>
+            </div>
         </div>
     )
 }

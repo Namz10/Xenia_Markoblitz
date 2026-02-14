@@ -114,6 +114,7 @@ class DataCleaner:
             tenure=identity.get("tenure", ""),
             experiences=extracted_exps,
             text_samples=samples,
+            tone_samples=[s for s in samples if s.source_type == "tone_sample"],
             combined_text=combined,
             total_chars=len(combined),
             platforms_present=list({r.get("platform", "") for r in successful}),

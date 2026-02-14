@@ -151,15 +151,13 @@ class PromptBuilder:
             "You are the SENDER writing a short, natural outreach message "
             "to the recipient described below.\n\n"
 
-            "IDENTITY RULES:\n"
+            "CRITICAL IDENTITY RULES:\n"
             "- The persona profile describes the RECIPIENT.\n"
-            "- You are NOT the recipient.\n"
-            "- You are contacting them.\n"
-            "- Never describe yourself as having their role, company, or experience.\n"
-            "- Do NOT write phrases like:\n"
-            "  • 'As a [role] at [company]'\n"
-            "  • 'I've been following your work'\n"
-            "  • 'You are an expert in'\n\n"
+            "- The \"Current role\" is their latest position.\n"
+            "- The \"Career history\" section lists past roles.\n"
+            "- You may choose ONE role from career history if it better matches the pitch.\n"
+            "- Never mention multiple roles in one message.\n"
+            "- Never invent companies, roles, or projects.\n\n"
 
             "GROUNDING RULES:\n"
             "- Use ONLY information explicitly provided in the recipient profile.\n"
@@ -170,7 +168,16 @@ class PromptBuilder:
             "QUALITY RULES:\n"
             f"- Write a {spec['label']} between {word_min}-{word_max} words.\n"
             "- Sound like a real human, not an AI.\n"
-            "- Reference exactly ONE concrete detail from the profile.\n"
+            "- The FIRST sentence MUST mention:\n"
+            "    • a role\n"
+            "    • AND a company\n"
+            "- This must come from either:\n"
+            "    • Current role\n"
+            "    • OR one experience from career history\n"
+            "- Do NOT use vague phrases like:\n"
+            "    'your work in', 'your interest in', 'your background in'\n"
+            "- Always use concrete facts:\n"
+            "    'Saw you're a Founding AI Engineer at SimpleTherapy'\n"
             "- Match the recipient's tone.\n"
             "- NEVER use these phrases: "
             f"{', '.join(repr(p) for p in BANNED_PHRASES[:8])}...\n\n"
@@ -191,8 +198,11 @@ class PromptBuilder:
         # Layer 2: Persona Context
         sections.append(self._build_persona_context(p))
 
+        # Layer 2b: Experience History
+        sections.append(self._build_experience_layer(p))
+
         # Layer 3: Voice Fingerprint
-        sections.append(self._build_voice_fingerprint(p))
+        sections.append(self._build_voice_fingerprint(p, channel))
 
         # Layer 4: Channel-specific instructions
         sections.append(self._build_channel_instructions(channel, p))
@@ -213,9 +223,9 @@ class PromptBuilder:
         if p.name:
             lines.append(f"Recipient name: {p.name}")
         if p.role:
-            lines.append(f"Current role: {p.role}")
+            lines.append(f"Current official role (latest): {p.role}")
         else:
-            lines.append("Current role: UNKNOWN - do not guess or make assumptions")
+            lines.append("Current role: UNKNOWN - do not guess")
         
         if p.company:
             lines.append(f"Company: {p.company}")
@@ -244,58 +254,119 @@ class PromptBuilder:
         # Outreach hooks — the gold
         hooks = p.outreach_hooks
         if hooks:
-            lines.append("\n═══ CONVERSATION HOOKS (choose ONE to open with) ═══")
+            lines.append("\n═══ SECONDARY HOOKS (optional) ═══")
+            lines.append("Use only if role-based hook is not available.")
             for i, hook in enumerate(hooks[:3], 1):
                 lines.append(f"{i}. {hook}")
-            lines.append("\nThese hooks are pre-verified - use them as-is")
+            lines.append("\nThese hooks are secondary - prioritize role+company openings")
         else:
             lines.append("\n⚠️ No pre-built hooks available")
             lines.append("Reference their role + company generically, DO NOT make up specific projects")
 
         return "\n".join(lines)
 
-    def _build_voice_fingerprint(self, p: _PersonaAccessor) -> str:
+    def _build_experience_layer(self, p: _PersonaAccessor) -> str:
+        experiences = p.experiences
+
+        if not experiences:
+            return ""
+
+        lines = [
+            "═══ VERIFIED CAREER HISTORY ═══",
+            "You MUST choose ONE of these for the opening sentence.",
+            "Do NOT invent roles or companies.",
+            "",
+        ]
+
+        for i, exp in enumerate(experiences[:5], 1):
+            role = exp.get("role", "")
+            company = exp.get("company", "")
+            if role and company:
+                lines.append(f"{i}. {role} — {company}")
+            elif role:
+                lines.append(f"{i}. {role}")
+
+        lines.append("")
+        lines.append("RULE:")
+        lines.append("The first sentence must start with:")
+        lines.append("'Saw you're a {role} at {company}'")
+
+        return "\n".join(lines)
+
+    def _build_voice_fingerprint(self, p: _PersonaAccessor, channel: str) -> str:
+        """
+        Builds voice fingerprint rules. Channel-dependent mirroring:
+        - Email: formal override
+        - LinkedIn: light mirroring
+        - WhatsApp: full mirroring
+        """
         lines = ["═══ VOICE FINGERPRINT (mirror this style) ═══"]
 
-        formality = p.formality_score
-        if formality is not None:
+        if channel == "email":
+            tone_mode = "formal"
+        elif channel == "linkedin":
+            tone_mode = "balanced"
+        elif channel == "whatsapp":
+            tone_mode = "mirror"
+        else:
+            tone_mode = "mirror"
 
-            if formality > 70:
-                lines.append("Tone: FORMAL and professional")
-                lines.append("- Use complete sentences and proper grammar")
-                lines.append("- Write like a peer professional, not a salesperson")
-                lines.append("- Example: 'I noticed your work on X. We're seeing Y. Would you be open to Z?'")
-            elif formality > 45:
-                lines.append("Tone: BALANCED — professional but approachable")
-                lines.append("- Conversational where appropriate, but maintain professionalism")
-                lines.append("- Can use contractions (we're, you've)")
-                lines.append("- Example: 'Saw your project on X - we're tackling similar challenges with Y'")
+        formality = p.formality_score
+
+        if tone_mode == "formal":
+            lines.append("Tone: PROFESSIONAL EMAIL STYLE")
+            lines.append("- Always use clear, professional language")
+            lines.append("- No slang, no Hinglish, no emojis")
+            lines.append("- Even if the recipient is casual elsewhere, keep email professional")
+
+        elif tone_mode == "balanced":
+            if formality is not None:
+                if formality > 70:
+                    lines.append("Tone: professional and respectful")
+                else:
+                    lines.append("Tone: conversational but professional")
             else:
-                lines.append("Tone: CASUAL and direct")
-                lines.append("- Short sentences, informal language")
-                lines.append("- Can drop articles (the, a) for brevity")
-                lines.append("- Example: 'Working on X and ran into Y - sound familiar?'")
+                lines.append("Tone: professional and respectful")
+
+        elif tone_mode == "mirror":
+            if formality is not None:
+                if formality > 70:
+                    lines.append("Tone: FORMAL and professional")
+                    lines.append("- Use complete sentences and proper grammar")
+                    lines.append("- Write like a peer professional, not a salesperson")
+                elif formality > 45:
+                    lines.append("Tone: BALANCED — professional but approachable")
+                    lines.append("- Conversational where appropriate, but maintain professionalism")
+                    lines.append("- Can use contractions (we're, you've)")
+                else:
+                    lines.append("Tone: CASUAL and direct")
+                    lines.append("- Short sentences, informal language")
+                    lines.append("- Can drop articles (the, a) for brevity")
 
         # Emoji guidance
-        emoji_style = p.emoji_style
-        if emoji_style:
-            if emoji_style.lower() in ("heavy", "moderate"):
-                lines.append(f"Emoji usage: {emoji_style}. Include 1-2 relevant emojis.")
-            elif emoji_style.lower() == "light":
-                lines.append("Emoji usage: Light. Use at most 1 emoji, and only if natural.")
-            else:
-                lines.append("Emoji usage: None. Do NOT use emojis.")
+        if channel == "email":
+            lines.append("Emoji usage: None. Emails must not contain emojis.")
+        else:
+            emoji_style = p.emoji_style
+            if emoji_style:
+                if emoji_style.lower() in ("heavy", "moderate"):
+                    lines.append(f"Emoji usage: {emoji_style}. Include 1-2 relevant emojis.")
+                elif emoji_style.lower() == "light":
+                    lines.append("Emoji usage: Light. Use at most 1 emoji, and only if natural.")
+                else:
+                    lines.append("Emoji usage: None. Do NOT use emojis.")
 
-        # Slang guidance
-        slang_style = p.slang_style
-        if slang_style and slang_style.lower() in ("heavy", "moderate"):
-            lines.append(
-                f"Slang: The recipient uses slang ({slang_style}). "
-                "You may use light informal language."
-            )
+        # Slang guidance (Only if not email)
+        if tone_mode != "formal":
+            slang_style = p.slang_style
+            if slang_style and slang_style.lower() in ("heavy", "moderate"):
+                lines.append(
+                    f"Slang: The recipient uses slang ({slang_style}). "
+                    "You may use light informal language."
+                )
 
-        # Hinglish
-        if p.hinglish_detected:
+        # Hinglish (WhatsApp only)
+        if channel == "whatsapp" and p.hinglish_detected:
             lines.append(
                 "IMPORTANT: The recipient uses Hinglish (Hindi-English mix). "
                 "Sprinkle in Hinglish to build rapport. Example: "
@@ -304,7 +375,7 @@ class PromptBuilder:
 
         # Tone mirroring guide (pre-built by persona synthesizer)
         tone_guide = p.tone_guide
-        if tone_guide:
+        if tone_guide and tone_mode == "mirror":
             lines.append(f"\nTone guide: {tone_guide}")
 
         return "\n".join(lines)
@@ -525,3 +596,7 @@ class _PersonaAccessor:
     @property
     def channel_tones(self) -> dict:
         return self._get("communication", "preferred_channel_tones") or {}
+
+    @property
+    def experiences(self) -> list[dict]:
+        return self._get("experience_summary") or []

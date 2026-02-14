@@ -147,6 +147,7 @@ export const TargetAcquisition = ({
         github: "",
         company: "",
         notes: "",
+        recipient_post: "",
     })
     const [missionBrief, setMissionBrief] = useState("")
     const [ocrScreenshots, setOcrScreenshots] = useState<any[]>([])
@@ -199,6 +200,7 @@ export const TargetAcquisition = ({
                     pitch: missionBrief,
                     language: language,
                     tone_override: toneOverride,
+                    recipient_post: sources.recipient_post,
                     generate_outreach: true
                 }),
             })
@@ -762,7 +764,25 @@ export const TargetAcquisition = ({
                             />
                         </div>
 
-                        {/* Row 3: LinkedIn Screenshot Upload */}
+                        {/* Row 3: Recipient Post (Tone Intelligence) */}
+                        <div className="flex items-start gap-4 group/input">
+                            <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.06] mt-0.5 group-focus-within/input:border-white/[0.15] group-focus-within/input:bg-white/[0.05] transition-all">
+                                <MessageSquareDashed className="h-5 w-5 text-neutral-400 group-focus-within/input:text-white" />
+                            </div>
+                            <div className="flex-1 space-y-1.5">
+                                <span className="text-[9px] font-mono font-bold tracking-[0.2em] text-neutral-500 uppercase ml-1">Tone Intelligence (Optional)</span>
+                                <textarea
+                                    value={sources.recipient_post}
+                                    onChange={(e) => setSources(s => ({ ...s, recipient_post: e.target.value }))}
+                                    placeholder="Paste a specific post/comment to mimic their style (vibe, slang, emoji usage)..."
+                                    disabled={stage !== "idle"}
+                                    rows={2}
+                                    className="w-full bg-transparent text-[14px] font-mono text-white placeholder:text-neutral-600 focus:outline-none resize-none disabled:opacity-40 leading-relaxed"
+                                />
+                            </div>
+                        </div>
+
+                        {/* Row 4: LinkedIn Screenshot Upload */}
                         <div className="flex items-center gap-4 group/input">
                             <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.06]">
                                 <ImagePlus className="h-5 w-5 text-neutral-400" />

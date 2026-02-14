@@ -64,6 +64,7 @@ async def run_pipeline(
     github_username: str = "",
     company_name: str = "",
     linkedin_text: str = "",
+    recipient_post: str = "",
     ocr_screenshots: list = None,
     **kwargs,
 ) -> dict:
@@ -282,6 +283,21 @@ async def run_pipeline(
         scrape_results.append(manual_result)
         
         logger.info("✓ LINKEDIN_MANUAL integrated into pipeline")
+
+    # ── 2d. Recipient Post (Tone Sample Only) ──────────────────────────────
+    if recipient_post:
+        post_result = {
+            "platform": "manual_input",
+            "success": True,
+            "data": {},
+            "raw_text": recipient_post,
+            "metadata": {
+                "source_type": "tone_sample",
+                "platform": "recipient_post"
+            }
+        }
+        scrape_results.append(post_result)
+        logger.info("✓ RECIPIENT_POST integrated into pipeline (Tone Sample)")
 
     # ── 3. Build deduplicated corpus ─────────────────────────────────────
     logger.info("Building deduplicated corpus...")
@@ -541,6 +557,7 @@ Examples:
     )
     parser.add_argument("--linkedin", default="", help="LinkedIn profile URL")
     parser.add_argument("--linkedin-text", default="", help="Manual LinkedIn text (fallback if scraper fails)")
+    parser.add_argument("--recipient-post", default="", help="Recent post from recipient (for tone extraction)")
     parser.add_argument("--twitter", default="", help="Twitter/X handle (with or without @)")
     parser.add_argument("--github", default="", help="GitHub username")
     parser.add_argument("--company", default="", help="Company name")
@@ -576,6 +593,7 @@ def main():
     result = asyncio.run(run_pipeline(
         linkedin_url=args.linkedin,
         linkedin_text=args.linkedin_text,
+        recipient_post=args.recipient_post,
         twitter_handle=args.twitter,
         github_username=args.github,
         company_name=args.company,

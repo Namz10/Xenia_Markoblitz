@@ -36,6 +36,7 @@ class PipelineRequest(BaseModel):
     pitch: Optional[str] = ""
     language: Optional[str] = "EN"
     tone_override: Optional[str] = "AUTO"
+    recipient_post: Optional[str] = ""
 
 @app.get("/")
 async def root():
@@ -59,7 +60,8 @@ async def generate_persona(request: PipelineRequest):
             user_company=request.user_company,
             pitch=request.pitch,
             language=request.language,
-            tone_override=request.tone_override
+            tone_override=request.tone_override,
+            recipient_post=request.recipient_post
         )
         
         if not result:

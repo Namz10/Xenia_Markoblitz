@@ -121,17 +121,24 @@ class LinguisticEngine:
             logger.warning("Empty text corpus — returning default LinguisticSignature")
             return LinguisticSignature()
 
+        # ── Prioritize source for tone ───────────────────────────────────
+        source, tone_text, tone_samples = self._get_tone_source(profile)
+        if source == "recipient_post":
+            logger.info("[TONE SOURCE] recipient_post (%d chars)", len(tone_text))
+        else:
+            logger.info("[TONE SOURCE] profile_text (fallback)")
+
         # ── Sub-analyses ─────────────────────────────────────────────────
-        formality = self._compute_formality(samples, combined)
-        emoji_prof = self._detect_emoji_patterns(combined)
-        slang_prof = self._detect_slang(combined)
-        hinglish_prof = self._detect_hinglish(combined)
-        verbosity_prof = self._compute_verbosity(samples)
+        formality = self._compute_formality(tone_samples, tone_text)
+        emoji_prof = self._detect_emoji_patterns(tone_text)
+        slang_prof = self._detect_slang(tone_text)
+        hinglish_prof = self._detect_hinglish(tone_text)
+        verbosity_prof = self._compute_verbosity(tone_samples)
 
         # ── Tone classification ──────────────────────────────────────────
         tone = self._classify_tone(formality, emoji_prof, slang_prof)
 
-        # ── POS tagging + jargon (optional spaCy) ────────────────────────
+        # ── POS tagging + jargon (Always use full combined corpus for technical depth) ──
         top_nouns, top_verbs, top_adjs, tech_jargon = self._extract_pos_features(combined)
 
         # ── Sentence-level stats ─────────────────────────────────────────
@@ -170,6 +177,19 @@ class LinguisticEngine:
             total_sentences=len(sentences),
             tone_markers=tone_markers,
         )
+
+    def _get_tone_source(self, profile: CleanedProfile) -> Tuple[str, str, List[TextSample]]:
+        """
+        Choose best text source for tone analysis.
+        Priority: 
+        1. Recipient post (tone_samples)
+        2. All profile text (text_samples)
+        """
+        if profile.tone_samples:
+            text = " ".join(s.text for s in profile.tone_samples)
+            return "recipient_post", text, profile.tone_samples
+
+        return "profile", profile.combined_text, profile.text_samples
 
     # ─── Formality Scoring ──────────────────────────────────────────────
 

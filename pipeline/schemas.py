@@ -76,6 +76,7 @@ class CleanedProfile(BaseModel):
 
     # Tagged text samples ready for linguistic analysis
     text_samples: List[TextSample] = Field(default_factory=list)
+    tone_samples: List[TextSample] = Field(default_factory=list)
     combined_text: str = ""
     total_chars: int = 0
     platforms_present: List[str] = Field(default_factory=list)

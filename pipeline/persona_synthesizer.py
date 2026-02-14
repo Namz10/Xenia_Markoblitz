@@ -53,29 +53,29 @@ class PersonaSynthesizer:
         # ── Extract identity from LinkedIn text (if role/company missing) ───
         role, company = self._safe_call("_extract_identity_fallback", (profile.role, profile.company), profile)
         
-        # ── Experience History Integration (TASK 3 logic) ────────────────
-        if profile.experiences:
-            experience_summary = profile.experiences[:3]
-            if not company and not profile.company:
-                company = profile.experiences[0].get("company", "")
-                if company:
-                    logger.info(f"  [FALLBACK] Company from experiences: {company}")
-        else:
-            experience_summary = []
+        # ── Experience History Integration ────────────────────────────────
+        experiences = profile.experiences or []
+        experiences = self._normalize_experience_order(experiences)
+        
+        # ── Identity Priority: Experience Wins ──────────────────────────
+        current_role, current_company = self._extract_current_role(experiences)
+        
+        final_role = current_role if current_role else (role or profile.role)
+        final_company = current_company if current_company else (company or profile.company)
 
         # ── Inferred fields ──────────────────────────────────────────────
         seniority = self._safe_call(
             "_infer_seniority_enhanced",
             "Professional",
-            role or profile.role
+            final_role
         )
         industry = self._safe_call(
             "_infer_industry_enhanced",
             "general",
             self._extract_skills(profile),
             signature.technical_jargon,
-            company or profile.company,
-            experience_summary
+            final_company,
+            experiences
         )
 
         # ── Communication preferences ────────────────────────────────────
@@ -85,7 +85,7 @@ class PersonaSynthesizer:
         prof_interests, personal_interests, pain_points = self._safe_call(
             "_extract_interests",
             ([], [], []),
-            profile, signature, experience_summary
+            profile, signature, experiences
         )
 
         # ── Engagement signals ───────────────────────────────────────────
@@ -99,7 +99,7 @@ class PersonaSynthesizer:
         hooks = self._safe_call(
             "_build_outreach_hooks_enhanced",
             [],
-            profile, signature, prof_interests, pain_points, role, company
+            profile, signature, prof_interests, pain_points, final_role, final_company
         )
 
         # ── Tone mirroring guide ─────────────────────────────────────────
@@ -108,8 +108,8 @@ class PersonaSynthesizer:
         persona = PersonaProfile(
             # Identity (use extracted fallback if original is missing)
             name=profile.name or "Unknown",
-            role=role or profile.role,
-            company=company or profile.company,
+            role=final_role,
+            company=final_company,
             seniority=seniority,
             industry=industry,
             location=profile.location,
@@ -121,7 +121,7 @@ class PersonaSynthesizer:
             communication=comm,
             # Interests
             professional_interests=prof_interests[:15],
-            experience_summary=experience_summary,
+            experience_summary=experiences,
             personal_interests=personal_interests[:10],
             pain_points=pain_points[:10],
             technical_jargon=signature.technical_jargon[:15],
@@ -387,18 +387,23 @@ class PersonaSynthesizer:
 
         # ── PRIMARY HOOK: Professional Context ──────────────────────────
         if profile.experiences:
-            primary = profile.experiences[0]
-            p_role = primary.get("role", "")
-            p_company = primary.get("company", "")
-            if p_role and p_company:
-                hooks.append(f"Saw you're working as {p_role} at {p_company}")
-            elif p_role:
-                hooks.append(f"Noticed your background as {p_role}")
+            # Current Role
+            role, company = self._extract_current_role(profile.experiences)
+            hook = self._format_hook_phrase(role, company)
+            if hook:
+                hooks.append(hook)
+            
+            # Top 2 past roles
+            for exp in profile.experiences[1:3]:
+                p_role = exp.get("role", "")
+                p_company = exp.get("company", "")
+                hook = self._format_hook_phrase(p_role, p_company)
+                if hook:
+                    hooks.append(hook)
         elif final_role:
-            if final_company:
-                hooks.append(f"Saw you're working as {final_role} at {final_company}")
-            else:
-                hooks.append(f"Noticed your background as {final_role}")
+            hook = self._format_hook_phrase(final_role, final_company)
+            if hook:
+                hooks.append(hook)
 
         # Hooks from professional interests
         if interests:
@@ -531,6 +536,35 @@ class PersonaSynthesizer:
     def _merge_interests(self, *args, **kwargs) -> List[str]:
         """Simple merge function for safety."""
         return []
+
+    def _extract_current_role(self, experiences: List[Dict[str, str]]) -> Tuple[str, str]:
+        """Get current role/company from most recent experience."""
+        if not experiences:
+            return "", ""
+        current = experiences[0]
+        return current.get("role", ""), current.get("company", "")
+
+    def _normalize_experience_order(self, experiences: List[Dict[str, str]]) -> List[Dict[str, str]]:
+        """Ensure newest experience is first."""
+        if not experiences:
+            return experiences
+        
+        # User requested end_date sorting if available.
+        if any("end_date" in exp for exp in experiences):
+             experiences = sorted(
+                experiences,
+                key=lambda x: x.get("end_date", ""),
+                reverse=True,
+            )
+        return experiences
+
+    def _format_hook_phrase(self, role: str, company: str) -> str:
+        """Helper to create consistent hook strings."""
+        if role and company:
+            return f"Saw you're the {role} at {company}"
+        elif role:
+            return f"Saw you're working as {role}"
+        return ""
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

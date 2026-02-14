@@ -12,8 +12,10 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 from typing import Any, Dict, List, Set
+import re
 
 from pipeline.config import PIPELINE_VERSION, SOURCE_PRIORITY
+from services.llm_service import get_llm_service
 from pipeline.schemas import (
     BrevityPreference,
     CleanedProfile,
@@ -64,6 +66,13 @@ class PersonaSynthesizer:
         final_company = current_company if current_company else (company or profile.company)
 
         # ── Inferred fields ──────────────────────────────────────────────
+        # Capture enhanced skills (manual + inference)
+        extracted_skills = self._extract_skills(profile)
+        
+        # Merge technical jargon into skills (treat jargon as implicit skills)
+        # e.g. "latency optimization" -> skill
+        final_skills = list(set(extracted_skills + signature.technical_jargon))
+        
         seniority = self._safe_call(
             "_infer_seniority_enhanced",
             "Professional",
@@ -72,7 +81,7 @@ class PersonaSynthesizer:
         industry = self._safe_call(
             "_infer_industry_enhanced",
             "general",
-            self._extract_skills(profile),
+            final_skills,
             signature.technical_jargon,
             final_company,
             experiences
@@ -82,11 +91,21 @@ class PersonaSynthesizer:
         comm = self._safe_call("_build_communication_prefs", CommunicationPreferences(), signature, profile)
 
         # ── Interests & pain points ──────────────────────────────────────
+        # Try LLM Interest Extraction FIRST (MAJOR)
         prof_interests, personal_interests, pain_points = self._safe_call(
-            "_extract_interests",
-            ([], [], []),
-            profile, signature, experiences
+            "_extract_interests_with_llm",
+            (None, None, None),
+            profile, experiences
         )
+        
+        # Fallback to Regex if LLM failed
+        if prof_interests is None:
+            logger.warning("LLM Interest Extraction failed, falling back to Regex")
+            prof_interests, personal_interests, pain_points = self._safe_call(
+                "_extract_interests",
+                ([], [], []),
+                profile, signature, experiences
+            )
 
         # ── Engagement signals ───────────────────────────────────────────
         preferred_platforms, activity_level, response_patterns = self._safe_call(
@@ -96,11 +115,21 @@ class PersonaSynthesizer:
         )
 
         # ── Outreach hooks ───────────────────────────────────────────────
+        # Try LLM Hook Generation FIRST (MAJOR)
         hooks = self._safe_call(
-            "_build_outreach_hooks_enhanced",
-            [],
-            profile, signature, prof_interests, pain_points, final_role, final_company
+            "_generate_hooks_with_llm",
+            None,
+            profile, final_role, final_company, prof_interests
         )
+        
+        # Fallback to Template if LLM failed
+        if hooks is None:
+            logger.warning("LLM Hook Generation failed, falling back to Template")
+            hooks = self._safe_call(
+                "_build_outreach_hooks_enhanced",
+                [],
+                profile, signature, prof_interests, pain_points, final_role, final_company
+            )
 
         # ── Tone mirroring guide ─────────────────────────────────────────
         mirror_guide = self._safe_call("_build_tone_guide", "Maintain a professional tone.", signature, comm)
@@ -124,6 +153,8 @@ class PersonaSynthesizer:
             experience_summary=experiences,
             personal_interests=personal_interests[:10],
             pain_points=pain_points[:10],
+            skills=final_skills[:15],  # Use the enhanced + merged skills list
+            about=profile.about,
             technical_jargon=signature.technical_jargon[:15],
             # Engagement
             preferred_platforms=preferred_platforms,
@@ -211,9 +242,12 @@ class PersonaSynthesizer:
                     if any(kw in text for kw in _PAIN_KW):
                         pain_points.add(text[:80].strip())
 
-            elif platform == "linkedin":
+            elif platform == "linkedin" or platform == "linkedin_manual":
                 for skill in data.get("skills", []):
                     professional.add(skill)
+                # Also capture professional_interests explicitly if present (added by OCR parser)
+                for interest in data.get("professional_interests", []):
+                    professional.add(interest)
 
             elif platform == "company":
                 signals = data.get("signals", {})
@@ -251,14 +285,47 @@ class PersonaSynthesizer:
         )
 
     def _extract_skills(self, profile: CleanedProfile) -> List[str]:
-        """Pull skill keywords from available data."""
-        skills: List[str] = []
+        """
+        Pull skill keywords from available data with fallback inference.
+        Checks:
+        1. Explicit skills from LinkedIn (scraped or manual OCR)
+        2. GitHub tech stack
+        3. Inference from bio/experience if explicit skills missing
+        """
+        skills: Set[str] = set()
+        
+        # 1. Explicit sources
         for plat, data in profile.raw_platform_data.items():
-            if plat == "linkedin":
-                skills.extend(data.get("skills", []))
+            if plat in ["linkedin", "linkedin_manual"]:
+                for s in data.get("skills", []):
+                    skills.add(s)
             elif plat == "github":
-                skills.extend(data.get("tech_stack", []))
-        return skills
+                for s in data.get("tech_stack", []):
+                    # GitHub tech stack can be noisy, maybe filter short ones?
+                    skills.add(s)
+
+        # 2. Inference Fallback (if few skills found)
+        if len(skills) < 3:
+            logger.info("Few explicit skills found (%d). Inferring from text...", len(skills))
+            text_corpus = (profile.about or "") + " "
+            if profile.experiences:
+                text_corpus += " ".join([e.get("description", "") for e in profile.experiences])
+            
+            # Common tech keywords to scan for
+            _INFERENCE_KEYWORDS = [
+                "Python", "Java", "C++", "C#", "JavaScript", "TypeScript", "React", "Node.js", 
+                "AWS", "Azure", "GCP", "Docker", "Kubernetes", "SQL", "NoSQL", "MongoDB", 
+                "PostgreSQL", "Redis", "Kafka", "TensorFlow", "PyTorch", "Keras", "Scikit-learn",
+                "Pandas", "NumPy", "NLP", "LLM", "Generative AI", "Computer Vision",
+                "Git", "CI/CD", "Linux", "Bash", "Go", "Rust", "Swift", "Kotlin", "Flutter"
+            ]
+            
+            for fluid_kw in _INFERENCE_KEYWORDS:
+                # regex word boundary check
+                if re.search(rf"\b{re.escape(fluid_kw)}\b", text_corpus, re.IGNORECASE):
+                    skills.add(fluid_kw)
+
+        return list(skills)
     
     def _extract_experience_summary(self, profile: CleanedProfile) -> List[Dict[str, str]]:
         """Retrieve experience summary from cleaned profile."""
@@ -424,6 +491,102 @@ class PersonaSynthesizer:
             )
 
         return hooks
+
+    def _generate_hooks_with_llm(
+        self,
+        profile: CleanedProfile,
+        role: str,
+        company: str,
+        interests: List[str]
+    ) -> Optional[List[str]]:
+        """Generate contextual hooks using local LLM (Phase 3)."""
+        llm = get_llm_service()
+        
+        name = profile.name or "Unknown"
+        skills = interests[:6] # Use interests as proxy for skills/focus
+        history = profile.experiences[0].get("description", "") if profile.experiences else ""
+
+        prompt = f"""Generate 4 specific outreach hooks for this person. Return ONLY JSON array.
+PROFILE: Name: {name} Current: {role} at {company} Focus: {', '.join(skills)} Past work: {history}
+
+RULES:
+TIER 1 (BEST): Reference skills + institution Example: "Your audio ML + NLP work at MIT"
+TIER 2 (OK): Reference specific past work Example: "Your audio evaluation work at smallestai"
+TIER 3 (FALLBACK): Role + company Example: "Your role as Research Intern at MIT"
+
+NEVER use: "I came across your profile", "your work caught my attention"
+Generate 4 hooks prioritizing Tier 1, return as JSON array:
+["hook1", "hook2", "hook3", "hook4"]
+
+JSON:"""
+
+        try:
+            response = llm.generate(
+                prompt=prompt,
+                temperature=0.7, # A bit more creative for hooks
+                max_tokens=500,
+                system="You are an expert sales personalizer. Return ONLY JSON array."
+            )
+            import json
+            import re
+            # Simple extractor
+            json_match = re.search(r'\[.*\]', response, re.DOTALL)
+            if json_match:
+                hooks = json.loads(json_match.group(0))
+                if isinstance(hooks, list) and len(hooks) > 0:
+                    return hooks
+            return None
+        except Exception as e:
+            logger.error(f"LLM Hook generation failed: {e}")
+            return None
+
+    def _extract_interests_with_llm(
+        self,
+        profile: CleanedProfile,
+        experiences: List[Dict]
+    ) -> tuple:
+        """Extract specific interest topics using local LLM (Phase 4)."""
+        llm = get_llm_service()
+        
+        # Combine relevant context
+        text_context = f"BIO: {profile.about or profile.combined_text[:1000]}\n"
+        for exp in experiences[:3]:
+            text_context += f"ROLE: {exp.get('role')} @ {exp.get('company')}\nDESC: {exp.get('description', '')[:500]}\n"
+            
+        prompt = f"""Extract 6 specific professional interests from this text. Return ONLY JSON array.
+TEXT:
+{text_context}
+
+RULES:
+1. Be SPECIFIC, not generic.
+   ✓ GOOD: "audio evaluation", "emotion detection", "computational biology", "low-level networking"
+   ✗ BAD: "AI research", "python", "machine learning", "tech", "coding"
+2. Focus on: research areas, technical domains, specialized tools, industry problems.
+3. Extract from project descriptions and specific work. Example: "worked on audio evals" -> "audio evaluation"
+4. Return exactly 6 specific interests as a JSON string array.
+
+JSON:"""
+
+        try:
+            response = llm.generate(
+                prompt=prompt,
+                temperature=0.1,
+                max_tokens=500,
+                system="You are a data extraction agent. Return ONLY JSON array."
+            )
+            import json
+            import re
+            json_match = re.search(r'\[.*\]', response, re.DOTALL)
+            if json_match:
+                interests = json.loads(json_match.group(0))
+                if isinstance(interests, list) and len(interests) > 0:
+                    # Return formatted as (professional, personal, pain_points)
+                    # We'll put them mostly in 'professional' for now as LLM focuses on those
+                    return interests, [], []
+            return None, None, None
+        except Exception as e:
+            logger.error(f"LLM Interest extraction failed: {e}")
+            return None, None, None
 
     # ─── Tone Mirroring Guide ───────────────────────────────────────────
 

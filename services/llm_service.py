@@ -36,6 +36,7 @@ MODEL_PRIORITY = [
     "mistral:7b",
     "mistral:latest",
     "phi3:mini",
+    "qwen2.5:1.5b",
     "llama3.2:1b",
 ]
 

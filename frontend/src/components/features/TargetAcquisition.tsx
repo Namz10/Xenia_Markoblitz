@@ -178,10 +178,11 @@ export const TargetAcquisition = ({
             `radial-gradient(600px circle at ${(x as number) * 100}% ${(y as number) * 100}%, rgba(255,255,255,0.025), transparent 55%)`
     )
 
-    const placeholderText = useTypewriter("GitHub username (e.g. torvalds)...", 30, stage === "idle")
+    const placeholderText = useTypewriter("GitHub username (optional, e.g. torvalds)...", 30, stage === "idle")
 
     const handleGenerate = async () => {
-        if (!url || stage !== "idle") return
+        const hasIntel = url || sources.notes || sources.twitter || sources.instagram || ocrScreenshots.length > 0
+        if (!hasIntel || stage !== "idle") return
         onStageChange("generating")
 
         try {
@@ -811,7 +812,7 @@ export const TargetAcquisition = ({
                                 />
                                 <motion.button
                                     onClick={handleGenerate}
-                                    disabled={stage !== "idle" || !url}
+                                    disabled={stage !== "idle" || (!url && !sources.notes && !sources.twitter && !sources.instagram && ocrScreenshots.length === 0)}
                                     whileHover={{ scale: 1.04 }}
                                     whileTap={{ scale: 0.97 }}
                                     className="flex items-center gap-2 px-6 py-3 rounded-xl bg-white text-[#050505] text-[10px] font-mono font-semibold uppercase tracking-[0.15em] disabled:opacity-10 disabled:cursor-not-allowed shrink-0 shadow-[0_0_20px_rgba(255,255,255,0.1)]"

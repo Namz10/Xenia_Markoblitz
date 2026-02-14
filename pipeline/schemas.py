@@ -71,8 +71,9 @@ class CleanedProfile(BaseModel):
     linkedin_url: str = ""
     twitter_handle: str = ""
     github_username: str = ""
-    tenure: str = ""
     experiences: List[Dict[str, str]] = Field(default_factory=list)
+    skills: List[str] = Field(default_factory=list)
+    about: str = ""
 
     # Tagged text samples ready for linguistic analysis
     text_samples: List[TextSample] = Field(default_factory=list)
@@ -173,6 +174,10 @@ class PersonaProfile(BaseModel):
     )
     industry: str = ""
     location: str = ""
+    
+    # ── High-Fidelity Data (Added)
+    skills: List[str] = Field(default_factory=list, description="Extracted technical skills")
+    about: str = Field(default="", description="Cleaned bio/about section")
 
     # ── Platform Handles
     linkedin_url: str = ""

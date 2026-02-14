@@ -103,6 +103,12 @@ class DataCleaner:
         else:
             extracted_exps = []
 
+        # Verification Logging
+        logger.info(f"📊 Raw platform data keys: {list(raw_data.keys())}")
+        li_manual = raw_data.get("linkedin_manual", {})
+        logger.info(f"📊 LinkedIn manual skills: {li_manual.get('skills')}")
+        logger.info(f"📊 LinkedIn manual about: {str(li_manual.get('about', ''))[:50]}...")
+
         cleaned_profile = CleanedProfile(
             name=identity.get("name", ""),
             role=identity.get("role", ""),
@@ -113,6 +119,8 @@ class DataCleaner:
             github_username=identity.get("github_username", ""),
             tenure=identity.get("tenure", ""),
             experiences=extracted_exps,
+            skills=raw_data.get("linkedin_manual", {}).get("skills", []) or raw_data.get("linkedin", {}).get("skills", []),
+            about=raw_data.get("linkedin_manual", {}).get("about", "") or raw_data.get("linkedin", {}).get("profile", {}).get("about", ""),
             text_samples=samples,
             tone_samples=[s for s in samples if s.source_type == "tone_sample"],
             combined_text=combined,
@@ -208,7 +216,20 @@ class DataCleaner:
         for field in fields:
             valid = [(v, s) for v, s in candidates[field] if v]
             valid.sort(key=lambda x: x[1], reverse=True)
-            val = valid[0][0] if valid else ""
+            
+            val = ""
+            if valid:
+                if field == "name":
+                    # For name, we want to skip things that look like usernames
+                    # unless it's our only option
+                    for candidate_val, score in valid:
+                        if not self._is_username(candidate_val):
+                            val = candidate_val
+                            break
+                    if not val: # Fallback to top score even if it looks like a username
+                        val = valid[0][0]
+                else:
+                    val = valid[0][0]
             
             # Clean OCR junk from role
             if field == "role" and val:
@@ -219,6 +240,25 @@ class DataCleaner:
             out[field] = val
 
         return out
+
+    def _is_username(self, text: str) -> bool:
+        """Heuristic to detect if a string is likely a username rather than a real name."""
+        if not text:
+            return False
+        # Usernames are often all lowercase, have numbers, underscores/dashes, or no spaces
+        has_space = " " in text.strip()
+        has_digit = any(c.isdigit() for c in text)
+        all_lower = text.islower()
+        has_special = any(c in text for c in ["_", "-", "@"])
+        
+        # Real names usually have spaces and mix of cases, and no numbers/underscores
+        if not has_space:
+            return True
+        if has_digit or has_special:
+            return True
+        if all_lower and len(text.split()) < 3: # "arnav sonavane" but not "Arnav Sonavane"
+            return True
+        return False
 
     # ─── Text Sample Collection ─────────────────────────────────────────
 

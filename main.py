@@ -18,6 +18,7 @@ import logging
 import sys
 from datetime import datetime
 from pathlib import Path
+from services.llm_service import get_llm_service
 
 # ── Project imports ──────────────────────────────────────────────────────────
 from config import OUTPUT_DIR, SCRAPER_TIMEOUT
@@ -27,16 +28,12 @@ from scrapers.linkedin_scraper import LinkedInScraper
 from scrapers.twitter_scraper import TwitterScraper
 from scrapers.company_scraper import CompanyScraper
 from scrapers.apify_scraper import ApifyScraper
-from analysis.deduplication import build_corpus
-from analysis.nlp_pipeline import analyse_text
-from analysis.social_proof import mine_social_proof
 from analysis.manual_linkedin import build_manual_linkedin_scrape
-from analysis.ocr_identity import parse_ocr_profile
-from analysis.experience_extractor import extract_experiences
-from synthesis.persona import synthesise_persona, store_persona
+from synthesis.persona import store_persona
 
 # Enhanced Pipeline Import
 from pipeline.runner import run_enhanced_pipeline
+from pipeline.ocr_parser import replace_linkedin_scraper
 
 # ── Logging Setup ────────────────────────────────────────────────────────────
 
@@ -52,6 +49,72 @@ logging.basicConfig(
     datefmt="%H:%M:%S",
 )
 logger = logging.getLogger("osint")
+
+def _merge_ocr_with_linkedin(linkedin_data: dict, ocr_results: dict) -> dict:
+    """Merges OCR results into LinkedIn data structure."""
+    merged = linkedin_data.copy()
+    
+    # Override with OCR data if present and more complete
+    ocr_mapping = {
+        "name": "name",
+        "role": "current_role",
+        "company": "current_company",
+        "location": "location",
+        "about": "about",
+        "experience_summary": "experiences",
+        "education": "education",
+        "skills": "skills"
+    }
+    
+    for scraper_key, ocr_key in ocr_mapping.items():
+        ocr_value = ocr_results.get(ocr_key)
+        if ocr_value:
+            if isinstance(ocr_value, str) and len(ocr_value) > len(str(merged.get(scraper_key, ""))):
+                merged[scraper_key] = ocr_value
+            elif isinstance(ocr_value, list):
+                existing = merged.get(scraper_key, [])
+                if isinstance(existing, list):
+                    merged[scraper_key] = list(set(existing + [json.dumps(e) if isinstance(e, dict) else e for e in ocr_value]))
+                    # Note: Simplified de-dupe for dicts
+                    merged[scraper_key] = [json.loads(e) if isinstance(e, str) and e.startswith('{') else e for e in merged[scraper_key]]
+                else:
+                    merged[scraper_key] = ocr_value
+    
+    # Merge posts
+    if ocr_results.get("posts"):
+        existing_posts = merged.get("posts", "")
+        ocr_posts = "\n\n".join(ocr_results["posts"])
+        merged["posts"] = f"{existing_posts}\n\n{ocr_posts}".strip()
+    
+    return merged
+
+
+def _create_minimal_persona(linkedin_data: dict) -> "PersonaProfile":
+    """Fallback minimal persona if pipeline completely fails."""
+    from pipeline.schemas import PersonaProfile, CommunicationPreferences
+    
+    logger.warning("Creating minimal fallback persona")
+    
+    return PersonaProfile(
+        name=linkedin_data.get("name", "Unknown"),
+        role=linkedin_data.get("role", "Professional"),
+        company=linkedin_data.get("company", ""),
+        location=linkedin_data.get("location", ""),
+        seniority="Unknown",
+        industry="",
+        professional_interests=[],
+        technical_jargon=[],
+        outreach_hooks=[],
+        experiences=[], # v2 uses plural 'experiences'
+        communication=CommunicationPreferences(
+            formality_score=50.0,
+            emoji_style="none",
+            slang_style="none",
+            hinglish_detected=False,
+            preferred_channel_tones={}
+        ),
+        tone_mirroring_guide="Professional tone"
+    )
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -205,84 +268,59 @@ async def run_pipeline(
 
     # ── 2c. Process OCR & Manual LinkedIn Input ────────────────────────────
     if ocr_screenshots or linkedin_text:
-        logger.info("Processing manual/OCR inputs...")
+        logger.info("Processing manual/OCR inputs with LLM Parser...")
+        llm_service = get_llm_service()
         
-        # 1. Initialize result container (use linkedin_text if provided)
+        # 1. Initialize result container
         manual_result = build_manual_linkedin_scrape(linkedin_text or "OCR Consolidated Input")
-        manual_result["platform"] = "linkedin_manual" # Standard platform name
+        manual_result["platform"] = "linkedin_manual"
         manual_result["metadata"]["source"] = "manual_ocr"
         
-        ocr_identity = {}
-        all_experiences = []
+        # 2. Extract and combine all OCR text
         combined_ocr_text = []
-        
-        # 2. Process screenshots if present
         screenshots_to_process = ocr_screenshots or []
         for shot in screenshots_to_process:
-            stype = shot.get("type", "headline")
             raw_text = shot.get("raw_text") or shot.get("text", "")
-            
-            if not raw_text:
-                continue
-            
-            combined_ocr_text.append(raw_text)
-            
-            if stype == "headline":
-                try:
-                    identity = parse_ocr_profile(raw_text)
-                    if identity.get("name"):
-                        for k in ["name", "role", "company"]:
-                            if identity.get(k): ocr_identity[k] = identity[k]
-                        logger.info("  ✓ OCR Identity Extracted: %s", identity)
-                        logger.info("[OCR IDENTITY]")
-                        logger.info(identity)
-                except Exception as e:
-                    logger.warning("  ⚠ OCR Screenshot (Headline) failed: %s", e)
-            
-            elif stype == "experience":
-                try:
-                    exps = extract_experiences(raw_text)
-                    if exps:
-                        all_experiences.extend(exps)
-                        logger.info("  ✓ OCR Experiences Extracted: %d found", len(exps))
-                except Exception as e:
-                    logger.warning("  ⚠ OCR Screenshot (Experience) failed: %s", e)
-
-        # 2a. Fallback: Parse manual text for experiences if no screenshots were provided
-        if not screenshots_to_process and linkedin_text:
-            try:
-                exps = extract_experiences(linkedin_text)
-                if exps:
-                    all_experiences.extend(exps)
-                    logger.info("  ✓ Manual Text Experiences Extracted: %d found", len(exps))
-            except Exception as e:
-                logger.warning("  ⚠ Manual Text Experience extraction failed: %s", e)
-
-        # 3. Merge OCR signals into the result
-        if ocr_identity:
-            manual_result["data"]["ocr_identity"] = ocr_identity
-            # Force-set profile fields for DataCleaner fallback
-            if ocr_identity.get("name"): manual_result["data"]["profile"]["name"] = ocr_identity["name"]
-            if ocr_identity.get("role"): manual_result["data"]["profile"]["role"] = ocr_identity["role"]
-            if ocr_identity.get("company"): manual_result["data"]["profile"]["company"] = ocr_identity["company"]
-
-        if all_experiences:
-            manual_result["data"]["ocr_experiences"] = all_experiences
-            if not manual_result["data"].get("experience"):
-                manual_result["data"]["experience"] = all_experiences
-
-        # Update raw text with combined OCR if manual text was thin
-        if combined_ocr_text:
-            ocr_blob = "\n\n".join(combined_ocr_text)
-            if not linkedin_text or len(linkedin_text) < 50:
-                 manual_result["raw_text"] = ocr_blob
-            else:
-                 manual_result["raw_text"] = linkedin_text + "\n\n--- OCR TEXT ---\n\n" + ocr_blob
-
-        manual_result["success"] = True # Mark as successful if we had any input
-        scrape_results.append(manual_result)
+            if raw_text:
+                combined_ocr_text.append(raw_text)
         
-        logger.info("✓ LINKEDIN_MANUAL integrated into pipeline")
+        ocr_blob = "\n\n".join(combined_ocr_text)
+        if linkedin_text:
+            ocr_blob = f"{linkedin_text}\n\n{ocr_blob}".strip()
+            
+            # 3. Use LLM OCR Parser for structured extraction
+        if ocr_blob.strip():
+            logger.info("  → Calling LLM for structured OCR parsing...")
+            structured_ocr = replace_linkedin_scraper(ocr_blob, llm_service)
+            
+            # CRITICAL FIX: Ensure ALL fields from parser are preserved in data
+            # Use structured_ocr as the base, then add legacy nested structures
+            manual_result["data"] = structured_ocr.copy()
+            
+            # Ensure nested structures required by DataCleaner identity extraction exist
+            manual_result["data"]["profile"] = {
+                "name": structured_ocr.get("name", ""),
+                "role": structured_ocr.get("role", ""),
+                "company": structured_ocr.get("company", ""),
+                "location": structured_ocr.get("location", ""),
+                "about": structured_ocr.get("about", "")
+            }
+            
+            # explicit ocr_identity for high-priority extraction in DataCleaner
+            manual_result["data"]["ocr_identity"] = {
+                "name": structured_ocr.get("name", ""),
+                "role": structured_ocr.get("role", ""),
+                "company": structured_ocr.get("company", "")
+            }
+            
+            manual_result["data"]["source"] = "manual_ocr"
+            manual_result["raw_text"] = ocr_blob
+            manual_result["success"] = True
+            
+            scrape_results.append(manual_result)
+            
+            logger.info("✓ OCR parsed profile for: %s", structured_ocr.get("name", "Unknown"))
+            logger.info("  └─ Skills found: %d", len(structured_ocr.get("skills", [])))
 
     # ── 2d. Recipient Post (Tone Sample Only) ──────────────────────────────
     if recipient_post:
@@ -299,76 +337,48 @@ async def run_pipeline(
         scrape_results.append(post_result)
         logger.info("✓ RECIPIENT_POST integrated into pipeline (Tone Sample)")
 
-    # ── 3. Build deduplicated corpus ─────────────────────────────────────
-    logger.info("Building deduplicated corpus...")
-    corpus = build_corpus(scrape_results)
-    logger.info(
-        "  Corpus: %d entries, %d chars, %d duplicates removed",
-        corpus.total_entries, corpus.total_chars, corpus.dedup_removed,
-    )
-
-    # ── 4. NLP linguistic fingerprinting ─────────────────────────────────
-    logger.info("Running linguistic analysis...")
-    fingerprint = analyse_text(corpus.combined_text)
-    logger.info(
-        "  Formality: %.1f/100 | Words: %d | Sentences: %d",
-        fingerprint.formality_score, fingerprint.total_words, fingerprint.total_sentences,
-    )
-
-    # ── 5. Social proof mining ───────────────────────────────────────────
-    logger.info("Mining social proof intelligence...")
-
-    # Get basic info for social proof queries
-    target_name = ""
-    target_role = ""
-    for r in scrape_results:
-        if r.get("success"):
-            profile = r.get("data", {}).get("profile", {})
-            target_name = target_name or profile.get("name", "")
-            target_role = target_role or profile.get("headline", "")
-
-    social_proof = mine_social_proof(
-        scrape_results=scrape_results,
-        target_name=target_name,
-        target_role=target_role,
-        target_company=company_name,
-    )
-    proof_count = sum(len(v) for v in social_proof.values() if isinstance(v, list))
-    logger.info("  Found %d social proof signals", proof_count)
-
-    # ── 6. Persona synthesis ─────────────────────────────────────────────
-    logger.info("Synthesising persona profile...")
-    persona = synthesise_persona(
-        scrape_results=scrape_results,
-        fingerprint=fingerprint,
-        social_proof=social_proof,
-        corpus_stats={
-            "total_entries": corpus.total_entries,
-            "total_chars": corpus.total_chars,
-            "dedup_removed": corpus.dedup_removed,
-            "platforms": list(corpus.platform_texts.keys()),
-        },
-    )
-
-    # ── 6.5 Enhanced Persona Pipeline (V2) ──────────────────────────────
-    logger.info("[PROFILE AFTER SCRAPING + OCR MERGE]")
-    logger.info(scrape_results)
+    # ── 3. STREAMLINED PIPELINE (V2 ONLY) ──────────────────────────────────
+    logger.info("🚀 Starting ENHANCED pipeline (V1 removed)")
     
-    logger.info("Running enhanced pipeline (v2)...")
     try:
+        # Run Enhanced V2 Pipeline
         enhanced_result = run_enhanced_pipeline(scrape_results, enable_chroma=True)
         persona_v2 = enhanced_result["persona"]
         stages_v2 = enhanced_result["stages"]
-        logger.info("  Enhanced pipeline complete (Seniority: %s)", persona_v2.seniority)
+        
+        # Convert Pydantic model to dict for compatibility with legacy storage/outreach
+        persona = persona_v2.model_dump()
+        # Add metadata expected by existing downstream code
+        if "metadata" not in persona:
+            persona["metadata"] = {
+                "generated_at": datetime.utcnow().isoformat(),
+                "persona_id": None
+            }
+        # Map v2 fields back to v1 structure where needed
+        persona["basic_info"] = {
+            "name": persona_v2.name,
+            "role": persona_v2.role,
+            "company": persona_v2.company,
+            "location": persona_v2.location,
+            "seniority": persona_v2.seniority,
+            "industry": persona_v2.industry
+        }
+        
+        logger.info("  ✓ Enhanced pipeline complete (Seniority: %s)", persona_v2.seniority)
+        
     except Exception as e:
-        logger.error("  Enhanced pipeline failed: %s", e)
-        persona_v2 = None
+        logger.error("  ❌ Enhanced pipeline failed: %s", e)
+        # Fallback to minimal persona
+        persona_v2 = _create_minimal_persona({}) # Use empty dict for fallback
+        persona = persona_v2.model_dump()
+        persona["metadata"] = {"generated_at": datetime.utcnow().isoformat()}
+        persona["basic_info"] = {"name": persona_v2.name, "role": persona_v2.role}
         stages_v2 = {"status": "error", "reason": str(e)}
 
-    # ── 8. Generate LLM-Powered Outreach (Optional) ────────────────────────
+    # ── 4. Generate LLM-Powered Outreach (Optional) ────────────────────────
     outreach_result = None
     if kwargs.get("generate_outreach"):
-        from services.message_generator import generate_outreach_messages, store_messages
+        from services.message_generator import generate_outreach_messages
         from services.llm_service import OllamaUnavailableError, OllamaGenerationError
 
         user_context = {
@@ -379,10 +389,9 @@ async def run_pipeline(
 
         logger.info("Generating LLM-powered outreach messages...")
         try:
-            # Use v2 persona if available, otherwise v1
-            profile_for_llm = persona_v2 if persona_v2 else persona
+            # Always use v2 persona (Pydantic model) for generator
             outreach_result = generate_outreach_messages(
-                persona_profile=profile_for_llm,
+                persona_profile=persona_v2,
                 user_context=user_context,
             )
             persona["outreach"] = outreach_result
@@ -390,44 +399,34 @@ async def run_pipeline(
                 "  ✓ Messages generated for: %s",
                 ", ".join(outreach_result.get("messages", {}).keys()),
             )
-        except OllamaUnavailableError as e:
-            logger.error("  ✗ Ollama not available: %s", e)
-            outreach_result = {"success": False, "error": str(e)}
-        except OllamaGenerationError as e:
-            logger.error("  ✗ LLM generation failed: %s", e)
+        except Exception as e:
+            logger.error("  ✗ Outreach generation failed: %s", e)
             outreach_result = {"success": False, "error": str(e)}
 
-    # ── 7. Store in SQLite ───────────────────────────────────────────────
+    # ── 5. Store and Output ───────────────────────────────────────────────
     logger.info("Storing persona in database...")
     persona_id = store_persona(persona, scrape_results)
     persona["metadata"]["persona_id"] = persona_id
-    logger.info("  Stored with ID: %d", persona_id)
-
-    # ── 9. Save JSON output ──────────────────────────────────────────────
-    name_slug = (persona.get("basic_info", {}).get("name", "unknown")
-                 .lower().replace(" ", "_")[:30])
+    
+    # Save JSON files
+    name_slug = persona_v2.name.lower().replace(" ", "_")[:30] or "unknown"
     timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
-    output_file = OUTPUT_DIR / f"persona_{name_slug}_{timestamp}.json"
+    
+    # Save V2 JSON (Primary)
+    output_file_v2 = OUTPUT_DIR / f"persona_v2_{name_slug}_{timestamp}.json"
+    with open(output_file_v2, "w", encoding="utf-8") as f:
+        f.write(persona_v2.model_dump_json(indent=2))
+        
+    # Also save V1-compatible JSON for existing tools
+    output_file_v1 = OUTPUT_DIR / f"persona_{name_slug}_{timestamp}.json"
+    with open(output_file_v1, "w", encoding="utf-8") as f:
+        json.dump(persona, f, indent=2, default=str)
 
-    with open(output_file, "w", encoding="utf-8") as f:
-        json.dump(persona, f, indent=2, ensure_ascii=False, default=str)
-
-    logger.info("  Output saved: %s", output_file)
-
-    # Save V2 JSON if available
-    if persona_v2:
-        output_file_v2 = OUTPUT_DIR / f"persona_v2_{name_slug}_{timestamp}.json"
-        with open(output_file_v2, "w", encoding="utf-8") as f:
-            f.write(persona_v2.model_dump_json(indent=2))
-        logger.info("  Enhanced V2 Output saved: %s", output_file_v2)
-
-    # Save messages JSON + store in DB
     if outreach_result and outreach_result.get("success"):
         messages_file = OUTPUT_DIR / f"messages_{name_slug}_{timestamp}.json"
         with open(messages_file, "w", encoding="utf-8") as f:
-            json.dump(outreach_result, f, indent=2, ensure_ascii=False, default=str)
-        logger.info("  Messages saved: %s", messages_file)
-
+            json.dump(outreach_result, f, indent=2, default=str)
+        
         # Store in database
         try:
             from services.message_generator import store_messages

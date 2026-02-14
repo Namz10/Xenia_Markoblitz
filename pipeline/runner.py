@@ -20,7 +20,8 @@ from pipeline.data_cleaner import DataCleaner
 from pipeline.linguistic_engine import LinguisticEngine
 from pipeline.mock_data import generate_mock_profile
 from pipeline.persona_synthesizer import PersonaSynthesizer
-from pipeline.schemas import PersonaProfile
+from pipeline.schemas import LinguisticSignature, LinguisticSignature, EmojiProfile, SlangProfile, HinglishProfile, ToneClassification, IntensityLevel
+from pipeline.llm_tone_analyzer import analyze_tone_with_llm
 
 logger = logging.getLogger(__name__)
 
@@ -68,12 +69,48 @@ def run_enhanced_pipeline(
         }
 
     # ── Stage 2: Linguistic Fingerprinting ───────────────────────────────
-    logger.info("▶ Stage 2: Linguistic Fingerprinting")
-    engine = LinguisticEngine()
-    signature = engine.analyze(cleaned)
+    logger.info("▶ Stage 2: Linguistic Fingerprinting (LLM Primary)")
+    
+    # Extract text for LLM analysis
+    text_samples = []
+    if cleaned.combined_text:
+        text_samples.append(cleaned.combined_text)
+    for sample in cleaned.text_samples:
+        text_samples.append(sample.text)
+        
+    try:
+        # 1. Try LLM Tone Analysis (MAJOR)
+        tone_data = analyze_tone_with_llm(text_samples)
+        
+        # Determine Tone Enum
+        score = tone_data.get("formality_score", 50)
+        if score < 35:
+            tone_enum = ToneClassification.CASUAL
+        elif score > 65:
+            tone_enum = ToneClassification.FORMAL
+        else:
+            tone_enum = ToneClassification.PROFESSIONAL
+            
+        # Map to LinguisticSignature
+        signature = LinguisticSignature(
+            formality_score=float(score),
+            tone=tone_enum,
+            emoji=EmojiProfile(style=IntensityLevel(tone_data.get("emoji_style", "none"))),
+            slang=SlangProfile(style=IntensityLevel(tone_data.get("slang_style", "none"))),
+            hinglish=HinglishProfile(detected=bool(tone_data.get("hinglish_detected", False))),
+            tone_markers={"llm_description": tone_data.get("tone_description", "")}
+        )
+        logger.info("  ✓ LLM Tone Analysis successful")
+        
+    except Exception as e:
+        logger.warning(f"  ⚠ LLM Tone Analysis failed, falling back to Regex: {e}")
+        # 2. Fallback to Legacy Regex Engine
+        engine = LinguisticEngine()
+        signature = engine.analyze(cleaned)
 
     stages["linguistic_fingerprinting"] = {
         "status": "ok",
+        "method": "llm" if "llm_description" in signature.tone_markers else "regex_fallback",
         "formality_score": signature.formality_score,
         "tone": signature.tone.value,
         "emoji_style": signature.emoji.style.value,

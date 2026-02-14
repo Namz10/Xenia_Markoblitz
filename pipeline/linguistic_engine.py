@@ -132,7 +132,8 @@ class LinguisticEngine:
         formality = self._compute_formality(tone_samples, tone_text)
         emoji_prof = self._detect_emoji_patterns(tone_text)
         slang_prof = self._detect_slang(tone_text)
-        hinglish_prof = self._detect_hinglish(tone_text)
+        # ── 1. Update analyze call to use full combined text ────────────────
+        hinglish_prof = self._detect_hinglish(combined)
         verbosity_prof = self._compute_verbosity(tone_samples)
 
         # ── Tone classification ──────────────────────────────────────────
@@ -364,73 +365,44 @@ class LinguisticEngine:
 
     def _detect_hinglish(self, text: str) -> HinglishProfile:
         """
-        Three-layer Hinglish / code-switch detection.
-
-        Layer 1: Devanagari script ratio
-        Layer 2: Romanised Hindi lexicon matching
-        Layer 3: Code-switching pattern (alternation in same sentence)
+        Detects Romanized Hindi in English text based on a token hit count.
+        Simplified logic as requested by user.
         """
         if not text:
             return HinglishProfile()
 
+        # Split and clean tokens
         tokens = text.lower().split()
-        total_tokens = max(len(tokens), 1)
-
-        # ── Layer 1: Devanagari script ───────────────────────────────────
+        clean_tokens = [t.strip(".,!?;:'\"()[]{}@#$%^&*") for t in tokens]
+        
+        # Hit count based on HINGLISH_LEXICON
+        hit_tokens = [t for t in clean_tokens if t in HINGLISH_LEXICON]
+        hit_count = len(hit_tokens)
+        
+        # Devanagari script detection (keep as secondary indicator)
         devanagari_count = sum(1 for ch in text if "\u0900" <= ch <= "\u097F")
         total_alpha = max(sum(1 for ch in text if ch.isalpha()), 1)
         devanagari_ratio = devanagari_count / total_alpha
 
-        if devanagari_ratio > 0.5:
-            return HinglishProfile(
-                detected=True,
-                confidence=0.9,
-                hindi_token_ratio=devanagari_ratio,
-                evidence=["Majority Devanagari script detected"],
-            )
+        # Decision: 2+ hits OR Devanagari threshold
+        is_hinglish = hit_count >= 2 or devanagari_ratio > DEVANAGARI_THRESHOLD
+        
+        if is_hinglish:
+            logger.info("  [LINGUISTIC] Hinglish detected in corpus (hits=%d, devanagari=%.2f)", hit_count, devanagari_ratio)
+        else:
+            logger.info("  [LINGUISTIC] No Hinglish detected")
 
-        # ── Layer 2: Romanised Hindi lexicon ─────────────────────────────
-        clean_tokens = [
-            t.strip(".,!?;:'\"()[]{}@#$%^&*") for t in tokens
-        ]
-        hindi_hits = [t for t in clean_tokens if t in HINGLISH_LEXICON]
-        unique_hits = set(hindi_hits)
-        hindi_ratio = len(hindi_hits) / total_tokens
-
-        # ── Layer 3: Code-switching (Hindi + English in same sentence) ───
-        sentences = _split_sentences(text)
-        code_switch_count = 0
-        for sent in sentences:
-            sent_tokens = [
-                t.strip(".,!?;:'\"()[]{}") for t in sent.lower().split()
-            ]
-            sent_hindi = [t for t in sent_tokens if t in HINGLISH_LEXICON]
-            sent_english = [
-                t for t in sent_tokens
-                if t not in HINGLISH_LEXICON and t.isalpha() and len(t) > 1
-            ]
-            if len(sent_hindi) >= 2 and len(sent_english) >= 2:
-                code_switch_count += 1
-
-        # ── Decision ─────────────────────────────────────────────────────
-        is_hinglish = (
-            len(unique_hits) >= HINGLISH_MIN_HITS
-            or devanagari_ratio > DEVANAGARI_THRESHOLD
-            or code_switch_count >= 2
-        )
-
-        # Confidence: weighted composite
-        confidence = min(1.0, (
-            (len(unique_hits) / max(HINGLISH_MIN_HITS, 1)) * 0.5
-            + (devanagari_ratio / max(DEVANAGARI_THRESHOLD, 0.01)) * 0.3
-            + (code_switch_count / max(len(sentences), 1)) * 0.2
-        ))
+        # Confidence calculation
+        confidence = 0.0
+        if is_hinglish:
+            confidence = min(1.0, (hit_count / 5.0) + (devanagari_ratio * 2.0))
+            if confidence < 0.5: confidence = 0.5
 
         return HinglishProfile(
             detected=is_hinglish,
             confidence=round(confidence, 3),
-            hindi_token_ratio=round(hindi_ratio, 4),
-            evidence=sorted(unique_hits)[:15] if is_hinglish else [],
+            hindi_token_ratio=round(hit_count / max(len(clean_tokens), 1), 4),
+            evidence=list(set(hit_tokens[:10])) + (["Devanagari script detected"] if devanagari_ratio > 0 else []),
         )
 
     # ─── Verbosity Analysis ─────────────────────────────────────────────

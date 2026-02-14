@@ -11,13 +11,13 @@ from config import (
 # ─── Paths ────────────────────────────────────────────────────────────────────
 CHROMA_PERSIST_DIR = str(DATA_DIR / "chroma_db")
 
-# ─── Source Priority (Twitter > GitHub > LinkedIn) ────────────────────────────
+# ─── Source Priority (LinkedIn > Twitter > GitHub) ────────────────────────────
 # Higher number = higher trust for identity fields
 SOURCE_PRIORITY = {
     "linkedin_manual": 4, # Highest trust (User provided)
-    "twitter":  3,
-    "github":   2,
-    "linkedin": 1,
+    "linkedin": 3,
+    "twitter":  2,
+    "github":   1,
     "company":  0,
 }
 
@@ -59,13 +59,14 @@ SLANG_LEXICON = CASUAL_MARKERS | {
 
 # ─── Hinglish Detection ──────────────────────────────────────────────────────
 HINGLISH_LEXICON = {
-    "achha", "bhai", "kya", "hai", "nahi", "bohot", "bahut",
-    "yaar", "karo", "acha", "theek", "matlab", "dekho",
-    "chalo", "bolo", "suno", "kaise", "kaisa", "kuch",
-    "arre", "haan", "ji", "abhi", "woh", "toh", "mein",
-    "tera", "mera", "isko", "usko", "koi", "sab", "aur",
-    "lekin", "kyunki", "pehle", "baad", "dhang", "accha",
-    "bilkul", "zaroor", "pakka", "sahi", "galat", "samajh",
+    "kya", "kyu", "kyun", "hai", "ho", "tha", "thi", "yeh", "ye", "vo", "woh",
+    "ek", "do", "teen", "sa", "hi", "phir", "phirse", "nikla", "nikli",
+    "gaya", "gayi", "kar", "karo", "karna", "acha", "achha", "bhai", "yaar",
+    "ka", "ki", "ke", "ne", "se", "ko", "uda", "diya", "thak", "nahi",
+    "bohot", "bahut", "theek", "matlab", "dekho", "chalo", "bolo", "suno",
+    "kaise", "kaisa", "kuch", "arre", "haan", "ji", "abhi", "toh", "mein",
+    "tera", "mera", "isko", "usko", "koi", "sab", "aur", "lekin", "kyunki",
+    "pehle", "baad", "dhang", "bilkul", "zaroor", "pakka", "sahi", "galat", "samajh",
 }
 HINGLISH_MIN_HITS = 3
 DEVANAGARI_THRESHOLD = 0.05   # fraction of chars in Devanagari range

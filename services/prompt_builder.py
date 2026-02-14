@@ -14,9 +14,92 @@ Each prompt is built from 6 layers:
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from typing import Optional, TYPE_CHECKING
+import numpy as np
+
+if TYPE_CHECKING:
+    from pipeline.schemas import PersonaProfile
 
 logger = logging.getLogger("prompt_builder")
+
+def select_hook_experience(pitch: str, experiences: list[dict], embed_fn) -> dict | None:
+    """
+    Selects the most relevant experience based on cosine similarity with the pitch,
+    augmented with "Keyword Boost" logic for architectural precision.
+    """
+    if not experiences or not pitch or not embed_fn:
+        return None
+
+    try:
+        # Keyword extraction for boosting
+        stop_words = {"the", "and", "for", "with", "your", "this", "that", "from"}
+        pitch_keywords = {
+            w.strip(".,!?;:").lower() 
+            for w in pitch.split() 
+            if len(w) > 3 and w.lower() not in stop_words
+        }
+
+        # Embed pitch
+        pitch_vec = embed_fn(pitch)
+        if hasattr(pitch_vec, "tolist"):
+             pitch_vec = pitch_vec.tolist()
+        
+        pitch_vec = np.array(pitch_vec)
+        
+        best_score = -1.0
+        best_exp = None
+        
+        for exp in experiences:
+            role = exp.get("role", "")
+            company = exp.get("company", "")
+            desc = exp.get("description", "")
+            
+            text = f"{role} at {company} {desc}".strip()
+            if not text:
+                continue
+                
+            exp_vec = embed_fn(text)
+            if hasattr(exp_vec, "tolist"):
+                exp_vec = exp_vec.tolist()
+            
+            exp_vec = np.array(exp_vec)
+            
+            # ── Semantic Weighting ──
+            dot_product = np.dot(pitch_vec, exp_vec)
+            norm_pitch = np.linalg.norm(pitch_vec)
+            norm_exp = np.linalg.norm(exp_vec)
+            
+            if norm_pitch > 0 and norm_exp > 0:
+                score = dot_product / (norm_pitch * norm_exp)
+                
+                # Apply Keyword Boost
+                match_count = sum(1 for kw in pitch_keywords if kw in text.lower())
+                if match_count > 0:
+                    score *= (1.0 + (0.15 * min(match_count, 3)))
+                
+                if score > best_score:
+                    best_score = score
+                    best_exp = exp
+                    
+        return best_exp
+    except Exception as e:
+        logger.warning("Failed to select hook experience: %s", e)
+        return None
+
+def analyze_pitch_type(pitch: str) -> str:
+    """
+    Categorizes the pitch into a specific outreach type.
+    """
+    p = pitch.lower()
+    if any(k in p for k in ["problem", "stuck", "issue", "unstable", "contention", "noise", "error"]):
+        return "technical_problem"
+    if any(k in p for k in ["approach", "methodology", "pipeline", "strategy", "architecture"]):
+        return "methodology"
+    if any(k in p for k in ["result", "data", "metric", "accuracy", "performance", "bench"]):
+        return "data_results"
+    if any(k in p for k in ["collaborate", "partner", "help", "build together", "exchange"]):
+        return "collaboration"
+    return "generic"
 
 # ── Banned Phrases (Anti-AI Detection) ───────────────────────────────────────
 
@@ -43,15 +126,50 @@ BANNED_PHRASES = [
     "thought leader",
     "disruptive",
     "innovative solution",
+    "caught my attention",
+    "reaching out because",
+    "your work caught",
 ]
+
+HINGLISH_PHRASES = {
+    "openers": ["yaar", "bhai", "boss"],
+    "intensifiers": ["kaafi", "bahut"],
+    "problems": ["issue aa raha hai", "thoda unstable"],
+    "questions": ["koi idea?", "kya scene hai?"],
+    "actions": ["try kiya", "dekha"],
+}
+
+CTA_TEMPLATES = {
+    'technical_problem': [
+        "Have you seen this in {domain}?",
+        "Any ideas on what we're missing?",
+        "Worth trying {alternative_approach}?",
+    ],
+    'methodology': [
+        "Curious how you'd approach {specific_aspect}?",
+        "Does this match what you've seen work?",
+    ],
+    'data_results': [
+        "How do these metrics compare to your {specific_metric}?",
+        "Seen better results with {alternative_method}?",
+    ],
+    'collaboration': [
+        "Would love to show you {feature} if you're curious.",
+        "Could we exchange notes on {specific_topic}?",
+    ],
+    'generic': [
+        "Curious for your take on {topic}.",
+        "Ever run into this with {technology}?",
+    ]
+}
 
 # ── Channel Constraints ─────────────────────────────────────────────────────
 
 CHANNEL_SPECS = {
     "email": {
         "label": "Cold Email",
-        "word_range": (60, 100),
-        "structure": "Subject line (compelling, 6-10 words) + body with hook → value → CTA",
+        "word_range": (60, 90),
+        "structure": "Subject line (compelling, 6-10 words) + body with 2-3 short paragraphs (hook → value → CTA)",
         "format_instructions": (
             "Output EXACTLY in this format:\n"
             "Subject: [your subject line here]\n\n"
@@ -62,22 +180,22 @@ CHANNEL_SPECS = {
     },
     "linkedin": {
         "label": "LinkedIn DM",
-        "word_range": (40, 70),
+        "word_range": (40, 65),
         "structure": "Short hook → value prop → soft CTA. No subject line.",
         "format_instructions": (
             "Output ONLY the message body. No subject line, no greeting header.\n"
-            "Start with a casual but specific hook referencing their work.\n"
             "Keep it conversational — this is a DM, not an email."
         ),
     },
     "whatsapp": {
         "label": "WhatsApp Message",
-        "word_range": (30, 50),
-        "structure": "Ultra-short. Direct value → CTA. Can use emojis if the persona does.",
+        "word_range": (25, 45),
+        "structure": "3-4 SHORT lines (bubbles). Greeting/hook → technical context → question CTA.",
         "format_instructions": (
-            "Output ONLY the message body. Maximum 3 sentences.\n"
-            "This is WhatsApp — be direct, concise, conversational.\n"
-            "No formalities. Get straight to the point."
+            "Output ONLY the message body.\n"
+            "This is WhatsApp — split the content into 3-4 separate chunks using double newlines (\\n\\n) to simulate separate message bubbles.\n"
+            "Total Maximum 4 short lines.\n"
+            "Be direct, concise, and conversational. No email-style block text."
         ),
     },
 }
@@ -95,6 +213,22 @@ class PromptBuilder:
     Also handles v1 persona dicts with graceful key lookups.
     """
 
+    def __init__(self):
+        self._embedder = None
+
+    @property
+    def embedding_fn(self):
+        """Lazy-load the embedder from the pipeline's vector store logic."""
+        if self._embedder is None:
+            try:
+                from pipeline.vector_store import _get_embedder
+                self._embedder = _get_embedder().encode
+            except Exception as e:
+                logger.warning("Could not load embedding model for hook selection: %s", e)
+                # Fallback to a dummy function that returns zeros if model fails
+                self._embedder = lambda x: np.zeros(384) 
+        return self._embedder
+
     def build_prompts(
         self,
         persona,  # PersonaProfile or dict
@@ -103,18 +237,6 @@ class PromptBuilder:
     ) -> dict[str, dict]:
         """
         Build prompts for all requested channels.
-
-        Args:
-            persona: PersonaProfile (Pydantic) or persona dict (v1).
-            user_context: {your_name, your_company, your_role, pitch, cta}.
-            channels: List of channels. Defaults to all 3.
-
-        Returns:
-            {
-                "email":    {"system": "...", "prompt": "..."},
-                "linkedin": {"system": "...", "prompt": "..."},
-                "whatsapp": {"system": "...", "prompt": "..."},
-            }
         """
         if channels is None:
             channels = ["email", "linkedin", "whatsapp"]
@@ -122,42 +244,74 @@ class PromptBuilder:
         # Normalize persona to a portable accessor
         p = _PersonaAccessor(persona)
 
+        # ── Pitch Analysis (New for v2) ──
+        pitch = user_context.get("pitch", "")
+        pitch_type = analyze_pitch_type(pitch)
+        user_context["_pitch_type"] = pitch_type
+
+        # ── HYBRID ROLE SELECTION ──
+        # Find best-matching experience for the pitch
+        hook_exp = select_hook_experience(
+            pitch=pitch,
+            experiences=p.experiences,
+            embed_fn=self.embedding_fn
+        )
+
+        selected_hook = None
+        if hook_exp and hook_exp.get("role"):
+            selected_hook = f"{hook_exp['role']} at {hook_exp['company']}" if hook_exp.get("company") else hook_exp['role']
+
         prompts = {}
         for channel in channels:
             if channel not in CHANNEL_SPECS:
                 logger.warning("Unknown channel '%s', skipping", channel)
                 continue
 
-            system_prompt = self._build_system_prompt(channel)
-            user_prompt = self._build_user_prompt(p, user_context, channel)
+            system_prompt = self._build_system_prompt(channel, pitch_type)
+            user_prompt = self._build_user_prompt(p, user_context, channel, selected_hook, pitch_type)
             prompts[channel] = {
                 "system": system_prompt,
                 "prompt": user_prompt,
             }
 
         logger.info(
-            "Built prompts for %d channels (persona: %s)",
-            len(prompts), p.name or "Unknown",
+            "Built prompts for %d channels (persona: %s) | Type: %s",
+            len(prompts), p.name or "Unknown", pitch_type
         )
         return prompts
 
     # ── Layer 1: System Prompt ───────────────────────────────────────────
 
-    def _build_system_prompt(self, channel: str) -> str:
+    def _build_system_prompt(self, channel: str, pitch_type: str = "generic") -> str:
         spec = CHANNEL_SPECS[channel]
         word_min, word_max = spec["word_range"]
 
         return (
-            "You are the SENDER writing a short, natural outreach message "
-            "to the recipient described below.\n\n"
+            f"You are a Senior AI Engineer writing a {spec['label']} outreach message.\n"
+            "Your identity: You are a peer professional, not a salesperson.\n\n"
+            
+            "STRICT LENGTH ENFORCEMENT:\n"
+            f"- Your message MUST be between {word_min} and {word_max} words.\n"
+            "- Count your words carefully.\n"
+            f"- If you write >{word_max} words, CUT the least essential sentence.\n\n"
 
-            "CRITICAL IDENTITY RULES:\n"
+            "IDENTITY RULES:\n"
             "- The persona profile describes the RECIPIENT.\n"
             "- The \"Current role\" is their latest position.\n"
-            "- The \"Career history\" section lists past roles.\n"
-            "- You may choose ONE role from career history if it better matches the pitch.\n"
+            "- The \"Primary relevant experience\" is the best match to the pitch.\n"
+            "- Use ONLY ONE role in the opening line.\n"
+            "- Prefer the primary relevant experience if provided.\n"
+            "- Otherwise use the current role.\n"
             "- Never mention multiple roles in one message.\n"
             "- Never invent companies, roles, or projects.\n\n"
+
+            "OPENING SENTENCE REQUIREMENTS:\n"
+            "✓ Must mention exactly ONE role and ONE company from the profile.\n"
+            "✓ May optionally include recipient's first name.\n"
+            "✓ Must sound natural, not templated.\n"
+            "✗ Do NOT use vague phrases like 'your work in' or 'your background in'.\n"
+            "✓ Good: 'Saw you're a Research Intern at MIT'.\n"
+            "✓ Good: 'Arnav, your role as Research Intern at MIT caught my eye'.\n\n"
 
             "GROUNDING RULES:\n"
             "- Use ONLY information explicitly provided in the recipient profile.\n"
@@ -166,21 +320,19 @@ class PromptBuilder:
             "- If a field is missing, DO NOT guess.\n\n"
 
             "QUALITY RULES:\n"
-            f"- Write a {spec['label']} between {word_min}-{word_max} words.\n"
-            "- Sound like a real human, not an AI.\n"
-            "- The FIRST sentence MUST mention:\n"
-            "    • a role\n"
-            "    • AND a company\n"
-            "- This must come from either:\n"
-            "    • Current role\n"
-            "    • OR one experience from career history\n"
-            "- Do NOT use vague phrases like:\n"
-            "    'your work in', 'your interest in', 'your background in'\n"
-            "- Always use concrete facts:\n"
-            "    'Saw you're a Founding AI Engineer at SimpleTherapy'\n"
+            f"- Sound like a real human, not an AI.\n"
             "- Match the recipient's tone.\n"
+            "- Avoid rigid templates or repeated sentence patterns.\n"
+            "- Vary the opening phrasing while keeping role + company grounded.\n"
             "- NEVER use these phrases: "
             f"{', '.join(repr(p) for p in BANNED_PHRASES[:8])}...\n\n"
+
+            "EMAIL STRUCTURE RULES (Applies only to Email):\n"
+            "- Email must have 2–3 short paragraphs.\n"
+            "- Paragraph 1: Hook + why you’re reaching out.\n"
+            "- Paragraph 2: Specific technical context or value.\n"
+            "- Final line: Clear, low-friction CTA.\n"
+            "- Do NOT write it as a single block like a chat message.\n\n"
 
             f"{spec['format_instructions']}"
         )
@@ -192,6 +344,8 @@ class PromptBuilder:
         p: _PersonaAccessor,
         user_context: dict,
         channel: str,
+        selected_hook: str | None = None,
+        pitch_type: str = "generic"
     ) -> str:
         sections = []
 
@@ -199,7 +353,7 @@ class PromptBuilder:
         sections.append(self._build_persona_context(p))
 
         # Layer 2b: Experience History
-        sections.append(self._build_experience_layer(p))
+        sections.append(self._build_experience_layer(p, selected_hook))
 
         # Layer 3: Voice Fingerprint
         sections.append(self._build_voice_fingerprint(p, channel))
@@ -208,10 +362,10 @@ class PromptBuilder:
         sections.append(self._build_channel_instructions(channel, p))
 
         # Layer 5: User's offering
-        sections.append(self._build_user_offering(user_context))
+        sections.append(self._build_user_offering(user_context, pitch_type))
 
         # Layer 6: Anti-AI rules
-        sections.append(self._build_anti_ai_rules(p))
+        sections.append(self._build_anti_ai_rules(p, pitch_type))
 
         return "\n\n".join(s for s in sections if s)
 
@@ -221,7 +375,9 @@ class PromptBuilder:
         lines.append("")
 
         if p.name:
-            lines.append(f"Recipient name: {p.name}")
+            lines.append(f"Recipient full name: {p.name}")
+            lines.append(f"Recipient first name: {p.first_name}")
+            lines.append("Use first name naturally if the channel allows it.")
         if p.role:
             lines.append(f"Current official role (latest): {p.role}")
         else:
@@ -265,18 +421,25 @@ class PromptBuilder:
 
         return "\n".join(lines)
 
-    def _build_experience_layer(self, p: _PersonaAccessor) -> str:
+    def _build_experience_layer(self, p: _PersonaAccessor, selected_hook: str | None = None) -> str:
         experiences = p.experiences
 
         if not experiences:
             return ""
 
-        lines = [
-            "═══ VERIFIED CAREER HISTORY ═══",
+        lines = ["═══ VERIFIED CAREER HISTORY ═══"]
+        
+        if selected_hook:
+            lines.append("\n═══ PRIMARY RELEVANT EXPERIENCE (use this if suitable) ═══")
+            lines.append(selected_hook)
+            lines.append("")
+
+        lines.extend([
+            "Full Career History:",
             "You MUST choose ONE of these for the opening sentence.",
             "Do NOT invent roles or companies.",
             "",
-        ]
+        ])
 
         for i, exp in enumerate(experiences[:5], 1):
             role = exp.get("role", "")
@@ -288,8 +451,15 @@ class PromptBuilder:
 
         lines.append("")
         lines.append("RULE:")
-        lines.append("The first sentence must start with:")
-        lines.append("'Saw you're a {role} at {company}'")
+        lines.append("The first sentence MUST:")
+        lines.append("- Mention exactly one role and one company from the profile.")
+        lines.append("- Optionally include the recipient’s first name.")
+        lines.append("- Sound natural, not templated.")
+        
+        lines.append("\nFor WhatsApp:")
+        lines.append("- The first line must mention one role and one company.")
+        lines.append("- It may include the recipient’s first name.")
+        lines.append("- It should sound like a natural message, not a formal hook.")
 
         return "\n".join(lines)
 
@@ -307,7 +477,10 @@ class PromptBuilder:
         elif channel == "linkedin":
             tone_mode = "balanced"
         elif channel == "whatsapp":
-            tone_mode = "mirror"
+            if p.hinglish_detected:
+                tone_mode = "casual_hinglish"
+            else:
+                tone_mode = "mirror"
         else:
             tone_mode = "mirror"
 
@@ -320,13 +493,19 @@ class PromptBuilder:
             lines.append("- Even if the recipient is casual elsewhere, keep email professional")
 
         elif tone_mode == "balanced":
-            if formality is not None:
-                if formality > 70:
-                    lines.append("Tone: professional and respectful")
-                else:
-                    lines.append("Tone: conversational but professional")
-            else:
-                lines.append("Tone: professional and respectful")
+            lines.append("Tone: conversational professional")
+            lines.append("- Write like a short DM between engineers")
+            lines.append("- Natural, direct, slightly informal")
+            lines.append("- No corporate phrasing or sales tone")
+            lines.append("- Can use contractions (we're, you've)")
+
+        elif tone_mode == "casual_hinglish":
+            lines.append("Tone: CASUAL Hinglish chat style")
+            lines.append("- Sound like two engineers texting")
+            lines.append("- Short, natural sentences")
+            lines.append("- Slightly informal wording is good")
+            lines.append("- Do NOT sound like an email or LinkedIn message")
+            lines.append("- Use light Hinglish naturally in the message")
 
         elif tone_mode == "mirror":
             if formality is not None:
@@ -342,19 +521,32 @@ class PromptBuilder:
                     lines.append("Tone: CASUAL and direct")
                     lines.append("- Short sentences, informal language")
                     lines.append("- Can drop articles (the, a) for brevity")
+            
+            if channel == "whatsapp":
+                lines.append("STYLE RULE:")
+                lines.append("- Sound like a real person texting, not emailing")
+                lines.append("- Short sentences")
+                lines.append("- Slightly informal is good")
+                lines.append("- Avoid corporate or academic phrasing")
+                lines.append("- Break the message into 2–3 short lines.")
+                lines.append("- Use double newlines (\\n\\n) to simulate separate message bubbles.")
+                lines.append("- At least one sentence should sound conversational, not technical.")
+                lines.append("- Avoid long academic or email-style sentences.")
+                lines.append("- At least one sentence must sound like spoken conversation.")
+                lines.append("  Example tone: 'yaar issue aa raha hai', 'koi idea?', 'thoda unstable lag raha hai'.")
 
         # Emoji guidance
         if channel == "email":
-            lines.append("Emoji usage: None. Emails must not contain emojis.")
+            lines.append("Emoji usage: None. Emails must contain ZERO emojis.")
         else:
             emoji_style = p.emoji_style
             if emoji_style:
-                if emoji_style.lower() in ("heavy", "moderate"):
-                    lines.append(f"Emoji usage: {emoji_style}. Include 1-2 relevant emojis.")
-                elif emoji_style.lower() == "light":
-                    lines.append("Emoji usage: Light. Use at most 1 emoji, and only if natural.")
-                else:
-                    lines.append("Emoji usage: None. Do NOT use emojis.")
+                count_rule = "1-2" if emoji_style.lower() in ("heavy", "moderate") else "at most 1"
+                lines.append(f"Emoji usage: {emoji_style}. Use {count_rule} relevant emojis.")
+                lines.append("- Placement: Prefer placing emojis at the end of sentences for natural flow.")
+                lines.append("- Do NOT over-index on emojis; they should enhance, not distract.")
+            else:
+                lines.append("Emoji usage: None. Do NOT use emojis.")
 
         # Slang guidance (Only if not email)
         if tone_mode != "formal":
@@ -368,10 +560,25 @@ class PromptBuilder:
         # Hinglish (WhatsApp only)
         if channel == "whatsapp" and p.hinglish_detected:
             lines.append(
-                "IMPORTANT: The recipient uses Hinglish (Hindi-English mix). "
-                "Sprinkle in Hinglish to build rapport. Example: "
-                "'bhai', 'yaar', 'achha', 'kya scene hai'."
+                "\n═══ LINGUISTIC MAPPING (Hinglish Mode) ═══"
             )
+            lines.append("IMPORTANT: The recipient uses Hinglish (Hindi-English mix).")
+            lines.append("You MUST include 1–2 short Hinglish phrases from the bank below.")
+            
+            lines.append("\nHinglish Phrase Bank (Use naturally):")
+            for cat, phrases in HINGLISH_PHRASES.items():
+                lines.append(f"- {cat.capitalize()}: {', '.join(phrases)}")
+            
+            lines.append("\nLinguistic Mapping Examples:")
+            lines.append("- Instead of 'I tried', use 'Try kiya'")
+            lines.append("- Instead of 'Did it happen?', use 'Kya scene hai?'")
+            lines.append("- Instead of 'Friend/Colleague', use 'yaar' or 'bhai'")
+            lines.append("- Instead of 'Very/Quite', use 'kaafi' or 'thoda'")
+            lines.append("- Instead of 'I think/It seems', use 'lagta hai'")
+            
+            lines.append("\nCRITICAL: At least ONE Hinglish phrase must be in technical/problem context.")
+            lines.append("Example: 'BiLSTM kaafi unstable ho raha hai'.")
+            lines.append("Do NOT overuse. Keep it mixed and natural.")
 
         # Tone mirroring guide (pre-built by persona synthesizer)
         tone_guide = p.tone_guide
@@ -397,7 +604,7 @@ class PromptBuilder:
 
         return "\n".join(lines)
 
-    def _build_user_offering(self, user_context: dict) -> str:
+    def _build_user_offering(self, user_context: dict, pitch_type: str = "generic") -> str:
         lines = ["═══ YOUR OFFERING (what you're pitching) ═══"]
 
         your_name = user_context.get("your_name", "")
@@ -412,56 +619,65 @@ class PromptBuilder:
             lines.append(f"Your company: {your_company}")
         if your_role:
             lines.append(f"Your role: {your_role}")
-        if pitch:
-            lines.append(f"What you're offering: {pitch}")
         
-        # DYNAMIC CTA BASED ON PITCH CONTENT
+        lines.append(f"\nYour Core Pitch:\n{pitch}")
+        
+        # ── Dynamic CTA Templates (New for v2) ──
+        templates = CTA_TEMPLATES.get(pitch_type, CTA_TEMPLATES["generic"])
         lines.append("\n═══ CALL TO ACTION (CTA) GUIDANCE ═══")
         if cta:
-            lines.append(f"Use this specific CTA: {cta}")
-        else:
-            lines.append("Create a specific, low-friction CTA based on the pitch content:")
-            lines.append("- If pitch mentions a technical problem → ask for 'quick feedback'")
-            lines.append("- If pitch mentions data/results → offer to 'share findings'")
-            lines.append("- If pitch mentions methodology → ask for 'technical review'")  
-            lines.append("- If pitch mentions collaboration → suggest 'quick exchange'")
-            lines.append("- Default: suggest 'quick async reply' (NOT 'call' unless necessary)")
-            lines.append("\nAvoid generic 'let's schedule a 15-min call' — make it specific to the value prop")
+            lines.append(f"Target CTA: {cta}")
+        
+        lines.append("\nRECOMMENDED CTA TEMPLATES (adapt these based on pitch content):")
+        for t in templates:
+            lines.append(f"- {t}")
+        
+        lines.append("\nBANNED generic CTAs:")
+        lines.append("✗ NEVER use: 'thoughts?', 'let's chat', 'schedule a call'")
+        lines.append("✓ ALWAYS be specific to the problem/value mentioned.")
 
         return "\n".join(lines)
 
-    def _build_anti_ai_rules(self, p: _PersonaAccessor) -> str:
+    def _build_anti_ai_rules(self, p: _PersonaAccessor, pitch_type: str = "generic") -> str:
         lines = [
             "═══ CRITICAL WRITING RULES ═══",
-            "- Jump straight into the hook (no 'Hi Name' greetings)",
+            "- You may use the recipient’s first name naturally in the first sentence.",
+            "- Do NOT use formal greetings like \"Dear\" or \"Respected\".",
             "- DO NOT use banned phrases: "
             + ", ".join(repr(b) for b in BANNED_PHRASES[:6]) + "...",
             "- Every sentence must add value. No filler.",
         ]
-        
-        # NEW: Technical depth requirements
-        if p.jargon or p.interests:
-            lines.append("\n═══ TECHNICAL DEPTH REQUIREMENTS ═══")
-            lines.append("If your pitch mentions a technical problem or approach:")
-            lines.append("- Show you understand WHY it's a problem (don't just name-drop it)")
-            lines.append("- Mention what you've already tried (shows credibility)")
-            lines.append("- Ask a specific technical question (not just 'thoughts?')")
-            lines.append("Example: Instead of 'we hit GIL contention' → 'GIL contention at 120 FPS - already tried multiprocessing but IPC overhead kills us. Thoughts on nogil Python 3.13 vs Rust?'")
-        
-        # Seniority-specific rules
-        seniority = p.seniority
-        if seniority:
-            lines.append("\n═══ SENIORITY-SPECIFIC TONE ═══")
-            if seniority.lower() in ("executive", "c-level", "founder"):
-                lines.append("- Senior professional: Be concise and peer-level (NOT sales-y)")
-                lines.append("- Lead with impact/results, not process details")
-                lines.append("- Tone should be colleague-to-colleague, not vendor-to-buyer")
-            elif seniority.lower() == "professional":
-                lines.append("- Mid-level professional: Balance technical depth with clarity")
-                lines.append("- Show expertise but remain approachable")
-            elif seniority.lower() in ("junior", "student"):
-                lines.append("- Early-career: Be encouraging and offer genuine value")
-                lines.append("- Focus on learning/growth, not hard sell")
+
+        # Seniority specific tone
+        seniority = p.seniority.lower()
+        if any(s in seniority for s in ["intern", "student", "junior"]):
+            lines.append("- EARLY-CAREER: Be encouraging and offer genuine value.")
+            lines.append("- Focus on learning/growth, not a hard sell.")
+            lines.append("- Offer to share knowledge/resources.")
+        elif any(s in seniority for s in ["senior", "lead", "staff", "head", "director", "vp", "chief"]):
+            lines.append("- SENIOR PROFESSIONAL: Be concise and peer-level.")
+            lines.append("- Lead with impact/results, not process details.")
+            lines.append("- Tone: colleague-to-colleague, NOT vendor-to-buyer.")
+
+        # Technical Depth Enforcement
+        lines.append("\n═══ TECHNICAL DEPTH ENFORCEMENT ═══")
+        if pitch_type == "technical_problem":
+            lines.append("Since this is a technical problem pitch:")
+            lines.append("1. Explain WHY it's a problem.")
+            lines.append("2. Show what you've ALREADY TRIED.")
+            lines.append("3. Ask a SPECIFIC technical question.")
+            lines.append("\nGOOD EXAMPLE: 'GIL contention at 120 FPS—already tried multiprocessing but IPC overhead kills us. Thoughts on nogil Python 3.13 vs Rust?'")
+            lines.append("BAD EXAMPLE: 'We're having GIL contention issues. Any thoughts?'")
+        else:
+            lines.append("- Avoid generic praise. Be specific about the technology/methodology.")
+            lines.append("- If mentioning a problem, show you understand the technical trade-offs.")
+
+        # WhatsApp Bubble Logic
+        lines.append("\nWHATSAPP STRUCTURE CHECKLIST (Internal):")
+        lines.append("✓ Message is broken into 3-4 SHORT lines (not a paragraph)")
+        lines.append("✓ At least ONE line sounds conversational, not technical")
+        lines.append("✓ Ends with a direct question")
+        lines.append("✓ Reads like a text message, NOT an email")
 
         return "\n".join(lines)
 
@@ -507,6 +723,13 @@ class _PersonaAccessor:
             or self._get("basic_info", "name")
             or ""
         )
+
+    @property
+    def first_name(self) -> str:
+        full = self.name.strip()
+        if not full:
+            return ""
+        return full.split()[0]
 
     @property
     def role(self) -> str:
